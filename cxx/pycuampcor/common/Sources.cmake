@@ -3,5 +3,6 @@ set(PYCUAMPCOR_COMMON_SOURCES
     SlcImage.cpp
     Layers.cpp
     Parameter.cpp
+    RunLog.cpp
     logging.cpp
     )

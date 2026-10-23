@@ -16,6 +16,7 @@
 #include "device.h"
 #include "float2.h"
 #include "logging.h"
+#include "RunLog.h"
 #include "SlcImage.h"
 
 namespace pycuampcor::cuda {
@@ -162,19 +163,27 @@ void Controller::runAmpcorLayers(const std::vector<Controller *> &layers)
     const int nLayers = params.size();
 
     // select the device for this thread; all layers run on it
+    const Stopwatch stopwatch;
     const int deviceID = gpuDeviceInit(param.deviceID);
     for (auto *p : params)
         p->deviceID = deviceID;
+    cudaDeviceProp prop;
+    checkCudaErrors(cudaGetDeviceProperties(&prop, deviceID));
+    logInfo("pycuampcor ", version(), ": CUDA implementation, ",
+            precisionName(layers.front()->isDoublePrecision()));
+    logInfo("  GPU ", deviceID, ": ", prop.name, " (", prop.multiProcessorCount,
+            " SMs, compute capability ", prop.major, ".", prop.minor, "), ", param.nStreams,
+            " CUDA stream", param.nStreams > 1 ? "s" : "");
 
     // the reference and secondary images, with the largest buffer of the layers
     int mmapSizeInGB = 0;
     for (const auto *p : params)
         mmapSizeInGB = std::max(mmapSizeInGB, p->mmapSizeInGB);
-    logInfo("Opening reference image ", param.referenceImageName, "...");
+    logDebug("Opening reference image ", param.referenceImageName, "...");
     auto referenceImage = SlcImage::open(param.referenceImageName, param.referenceImageReader,
         param.referenceImageHeight, param.referenceImageWidth,
         pixelSize(param.referenceImageDataType), mmapSizeInGB);
-    logInfo("Opening secondary image ", param.secondaryImageName, "...");
+    logDebug("Opening secondary image ", param.secondaryImageName, "...");
     auto secondaryImage = SlcImage::open(param.secondaryImageName, param.secondaryImageReader,
         param.secondaryImageHeight, param.secondaryImageWidth,
         pixelSize(param.secondaryImageDataType), mmapSizeInGB);
@@ -203,11 +212,8 @@ void Controller::runAmpcorLayers(const std::vector<Controller *> &layers)
     const int nChunksDown = param.numberChunkDown;
     const int nChunksAcross = param.numberChunkAcross;
     const int nChunks = nChunksDown*nChunksAcross;
-    logInfo("Total number of windows (azimuth x range):  ",
-        param.numberWindowDown, " x ", param.numberWindowAcross);
-    logInfo("to be processed in the number of chunks: ", nChunksDown, " x ", nChunksAcross);
-    if (nLayers > 1)
-        logInfo("for ", nLayers, " layers sharing the loaded chunks");
+    logRunSettings(params, *referenceImage, *secondaryImage);
+    Progress progress(nChunks);
 
     // assign the chunks to the streams in turn; the work of each chunk is queued on its stream
     const int message_interval = std::max(nChunksDown/10, 1);
@@ -215,21 +221,26 @@ void Controller::runAmpcorLayers(const std::vector<Controller *> &layers)
         const int i = k / nChunksAcross;
         const int j = k % nChunksAcross;
         if (j == 0 && i%message_interval == 0)
-            logInfo("Processing chunks (", i+1, ", x) - (", std::min(nChunksDown, i+message_interval),
+            logDebug("Processing chunks (", i+1, ", x) - (", std::min(nChunksDown, i+message_interval),
                 ", x) out of ", nChunksDown);
         auto &worker = *workers[k % nWorkers];
         // load the chunk once, and process it for all layers
         const Chunk &chunk = worker.loader->load(k);
         for (auto &processor : worker.processors)
             processor->run(i, j, chunk);
+        // queued: a stream waits for its earlier copies before reusing its buffers, so the chunks
+        // queued are at most a few (about two per stream) ahead of the chunks processed
+        progress.advance();
     }
 
     // wait for all streams to finish
     checkCudaErrors(cudaDeviceSynchronize());
+    progress.finish();
 
     // write the outputs of each layer
     for (int l = 0; l < nLayers; l++)
         images[l]->write(*params[l], workers[0]->stream);
+    logRunOutputs(params, layers.front()->isDoublePrecision(), stopwatch.seconds());
 }
 
 } // namespace

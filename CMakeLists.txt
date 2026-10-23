@@ -152,6 +152,8 @@ set_target_properties(pycuampcor_common PROPERTIES
     CXX_VISIBILITY_PRESET hidden
     )
 target_include_directories(pycuampcor_common PUBLIC ${PYCUAMPCOR_CXX_DIR}/common)
+# the version, for the messages
+target_compile_definitions(pycuampcor_common PRIVATE PYCUAMPCOR_VERSION="${PROJECT_VERSION}")
 if(PYCUAMPCOR_WITH_HDF5)
     target_compile_definitions(pycuampcor_common PUBLIC PYCUAMPCOR_WITH_HDF5)
     target_link_libraries(pycuampcor_common PUBLIC HDF5::HDF5 ZLIB::ZLIB)

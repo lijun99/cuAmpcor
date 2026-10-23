@@ -21,7 +21,7 @@ int gpuDeviceInit(int devID)
             + " (" + std::to_string(count) + " devices available)");
 
     checkCudaErrors(cudaSetDevice(devID));
-    logInfo("Using CUDA Device ", devID, " ...");
+    logDebug("Using CUDA Device ", devID, " ...");
     return devID;
 }
 

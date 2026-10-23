@@ -227,7 +227,8 @@ def test_log_level(impl, images, tmp_path, capfd):
             capfd.readouterr()
             run_ampcor(impl, images, SHAPE, tmp_path / str(level), n_windows=(2, 2))
             out = capfd.readouterr().out
-            assert ("Processing chunks" in out) == progress, level
+            assert ("progress: 100%" in out) == progress, level
+            assert ("Processing chunks" in out) == (level == "debug"), level
             assert ("all objects in chunk are created" in out) == (level == "debug"), level
         with pytest.raises(ValueError):
             pycuampcor.set_log_level("verbose")

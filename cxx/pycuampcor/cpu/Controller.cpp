@@ -14,6 +14,7 @@
 #include "ArraysCopy.h"
 #include "float2.h"
 #include "logging.h"
+#include "RunLog.h"
 #include "SlcImage.h"
 
 #ifdef _OPENMP
@@ -164,18 +165,25 @@ void Controller::runAmpcorLayers(const std::vector<Controller *> &layers)
     const Parameter &param = *params.front();
     const int nLayers = params.size();
 
+    const Stopwatch stopwatch;
     const int nWorkers = numberOfThreads(param);
-    logInfo("Using ", nWorkers, " CPU thread(s) ...");
+#ifdef _OPENMP
+    logInfo("pycuampcor ", version(), ": CPU implementation (OpenMP, ", nWorkers, " thread",
+            nWorkers > 1 ? "s" : "", "), ", precisionName(layers.front()->isDoublePrecision()));
+#else
+    logInfo("pycuampcor ", version(), ": CPU implementation (1 thread), ",
+            precisionName(layers.front()->isDoublePrecision()));
+#endif
 
     // the reference and secondary images, with the largest buffer of the layers
     int mmapSizeInGB = 0;
     for (const auto *p : params)
         mmapSizeInGB = std::max(mmapSizeInGB, p->mmapSizeInGB);
-    logInfo("Opening reference image ", param.referenceImageName, "...");
+    logDebug("Opening reference image ", param.referenceImageName, "...");
     auto referenceImage = SlcImage::open(param.referenceImageName, param.referenceImageReader,
         param.referenceImageHeight, param.referenceImageWidth,
         pixelSize(param.referenceImageDataType), mmapSizeInGB);
-    logInfo("Opening secondary image ", param.secondaryImageName, "...");
+    logDebug("Opening secondary image ", param.secondaryImageName, "...");
     auto secondaryImage = SlcImage::open(param.secondaryImageName, param.secondaryImageReader,
         param.secondaryImageHeight, param.secondaryImageWidth,
         pixelSize(param.secondaryImageDataType), mmapSizeInGB);
@@ -202,11 +210,8 @@ void Controller::runAmpcorLayers(const std::vector<Controller *> &layers)
     const int nChunksDown = param.numberChunkDown;
     const int nChunksAcross = param.numberChunkAcross;
     const int nChunks = nChunksDown*nChunksAcross;
-    logInfo("Total number of windows (azimuth x range):  ",
-        param.numberWindowDown, " x ", param.numberWindowAcross);
-    logInfo("to be processed in the number of chunks: ", nChunksDown, " x ", nChunksAcross);
-    if (nLayers > 1)
-        logInfo("for ", nLayers, " layers sharing the loaded chunks");
+    logRunSettings(params, *referenceImage, *secondaryImage);
+    Progress progress(nChunks);
 
     // process the chunks in parallel, each thread with its worker
     // (exceptions can't propagate out of an OpenMP region: keep the first one, and rethrow it after)
@@ -219,7 +224,7 @@ void Controller::runAmpcorLayers(const std::vector<Controller *> &layers)
         const int i = k / nChunksAcross;
         const int j = k % nChunksAcross;
         if (j == 0 && i%message_interval == 0)
-            logInfo("Processing chunks (", i+1, ", x) - (", std::min(nChunksDown, i+message_interval),
+            logDebug("Processing chunks (", i+1, ", x) - (", std::min(nChunksDown, i+message_interval),
                 ", x) out of ", nChunksDown);
         try {
 #ifdef _OPENMP
@@ -231,6 +236,7 @@ void Controller::runAmpcorLayers(const std::vector<Controller *> &layers)
             const Chunk &chunk = worker.loader->load(k);
             for (auto &processor : worker.processors)
                 processor->run(i, j, chunk);
+            progress.advance();
         }
         catch (...) {
             #pragma omp critical
@@ -241,10 +247,12 @@ void Controller::runAmpcorLayers(const std::vector<Controller *> &layers)
         }
     }
     if (error) std::rethrow_exception(error);
+    progress.finish();
 
     // write the outputs of each layer
     for (int l = 0; l < nLayers; l++)
         images[l]->write(*params[l]);
+    logRunOutputs(params, layers.front()->isDoublePrecision(), stopwatch.seconds());
 }
 
 } // namespace

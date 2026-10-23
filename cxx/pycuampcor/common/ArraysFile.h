@@ -22,7 +22,7 @@ void writeArraysToFile(const std::string &fn, ArraysView<const T> arrays)
 {
     std::ofstream file(fn, std::ios_base::binary);
     file.write(reinterpret_cast<const char *>(arrays.data_handle()), arrays.size()*sizeof(T));
-    logInfo(fn, " size: height ", arrays.height(), " width ", arrays.width(), " count ", arrays.count());
+    logDebug("wrote ", fn, ": ", arrays.count(), " array(s) of ", arrays.height(), " x ", arrays.width());
 }
 
 } // namespace
