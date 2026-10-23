@@ -13,6 +13,17 @@
 - `dense_offsets` and `geo_offsets` use the CPU implementation also when no GPU is available (they
   failed with a CUDA build on a machine without a GPU, unless given `--cpu`).
 
+### Changes
+
+- The messages of a run (log level `info`) describe it: the version, the implementation (CPU with
+  the number of threads, or CUDA with the GPU, its SMs and compute capability, and the number of
+  streams) and the precision; the images (size, pixel type, and how they are read: raw memory map,
+  HDF5 chunks decoded directly or the HDF5 library, GDAL driver); the windows, search range, gross
+  offsets (constant or varying) and options of each layer; the chunks; the progress at about every
+  10%, with the elapsed and the estimated remaining time; the outputs with their bands; and the time
+  of the run. The previous messages (opening the images, the chunk rows processed, the files
+  written) are debug messages.
+
 ## 2.3.0 (2026-10-21)
 
 ### License
