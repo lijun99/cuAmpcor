@@ -168,7 +168,7 @@ def create_parser():
     proc.add_argument('--nstreams', dest='nstreams', type=int, default=2,
                       help='Number of cuda streams (default: %(default)s).')
     proc.add_argument('--cpu', dest='cpu', action='store_true',
-                      help='Use the CPU implementation instead of GPU (also used if pycuampcor has no CUDA support).')
+                      help='Use the CPU implementation instead of GPU (also used if no GPU is available, or pycuampcor has no CUDA support).')
     proc.add_argument('--nthreads', dest='nthreads', type=int, default=0,
                       help='Number of CPU threads, 0 for the OpenMP default (default: %(default)s).')
     proc.add_argument('--usemmap', dest='usemmap', type=int, default=1,
@@ -465,10 +465,9 @@ def estimate_offset_field(reference, secondary, inps):
         mmapSize=inps.mmapsize,
         grossOffsetDown=gross_down, grossOffsetAcross=gross_across,
         **outputs)
-    if inps.cpu or not pycuampcor.has_cuda:
-        ampcor = pycuampcor.PyCPUAmpcor(nThreads=inps.nthreads, **params)
-    else:
-        ampcor = pycuampcor.PyCuAmpcor(deviceID=inps.gpuid, nStreams=inps.nstreams, **params)
+    # the GPU if available (and not --cpu), else the CPU
+    ampcor = pycuampcor.create(use_gpu=False if inps.cpu else None, deviceID=inps.gpuid,
+                               nStreams=inps.nstreams, nThreads=inps.nthreads, **params)
     print('deramp method:', ampcor.derampMethod, ', axis:', ampcor.derampAxis)
     print('correlation surface zoom-in window size:', ampcor.corrSurfaceZoomInWindow)
     ampcor.checkPixelInImageRange()

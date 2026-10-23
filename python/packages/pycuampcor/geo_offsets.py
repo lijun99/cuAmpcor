@@ -85,7 +85,7 @@ def create_parser():
     # processing
     proc = parser.add_argument_group('Processing')
     proc.add_argument('--cpu', action='store_true',
-                      help='Use the CPU implementation (also used if pycuampcor has no CUDA support).')
+                      help='Use the CPU implementation (also used if no GPU is available, or pycuampcor has no CUDA support).')
     proc.add_argument('--nthreads', type=int, default=0,
                       help='Number of CPU threads, 0 for the OpenMP default (default: %(default)s).')
     proc.add_argument('--gpuid', type=int, default=0, help='GPU ID (default: %(default)s).')
@@ -276,10 +276,9 @@ def estimate_displacements(inps):
         offsetImageName=raw['offset'], grossOffsetImageName=raw['gross'], snrImageName=raw['snr'],
         covImageName=raw['cov'], peakValueImageName=raw['peak'],
         grossOffsetDown=gross[0], grossOffsetAcross=gross[1])
-    if inps.cpu or not pycuampcor.has_cuda:
-        ampcor = pycuampcor.PyCPUAmpcor(nThreads=inps.nthreads, **params)
-    else:
-        ampcor = pycuampcor.PyCuAmpcor(deviceID=inps.gpuid, nStreams=inps.nstreams, **params)
+    # the GPU if available (and not --cpu), else the CPU
+    ampcor = pycuampcor.create(use_gpu=False if inps.cpu else None, deviceID=inps.gpuid,
+                               nStreams=inps.nstreams, nThreads=inps.nthreads, **params)
     ampcor.checkPixelInImageRange()
     ampcor.runAmpcor()
 
