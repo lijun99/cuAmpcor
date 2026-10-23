@@ -2,6 +2,7 @@
 Shared fixtures and helpers for the pycuampcor tests
 """
 
+import functools
 import os
 
 import numpy as np
@@ -125,8 +126,9 @@ def configure_ampcor(impl, images, shape, outdir, n_windows=None, start=None,
     images, shape, outdir, n_windows, start, params : see ampcor_params
     gross_offset : (down, across) constant gross offset, or a pair of arrays
         with varying gross offsets for each window
-    constructor : whether to pass the parameters to the constructor, instead of
-        setting them, calling setupParams and setting the gross offsets
+    constructor : whether to pass the parameters to the constructor (True), or to
+        pycuampcor.create ('create'), instead of setting them, calling setupParams
+        and setting the gross offsets
 
     Returns
     -------
@@ -136,8 +138,11 @@ def configure_ampcor(impl, images, shape, outdir, n_windows=None, start=None,
     n_windows = (p["numberWindowDown"], p["numberWindowAcross"])
 
     if constructor:
-        cls = pycuampcor.PyCuAmpcor if impl == "gpu" else pycuampcor.PyCPUAmpcor
-        ampcor = cls(**p, grossOffsetDown=gross_offset[0], grossOffsetAcross=gross_offset[1])
+        if constructor == "create":
+            create = functools.partial(pycuampcor.create, use_gpu=impl == "gpu")
+        else:
+            create = pycuampcor.PyCuAmpcor if impl == "gpu" else pycuampcor.PyCPUAmpcor
+        ampcor = create(**p, grossOffsetDown=gross_offset[0], grossOffsetAcross=gross_offset[1])
         return ampcor, n_windows
 
     ampcor = new_ampcor(impl)

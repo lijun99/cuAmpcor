@@ -6,8 +6,8 @@ import numpy as np
 import pytest
 
 import pycuampcor
-from conftest import (configure_ampcor, make_images, needs_gpu, new_ampcor, read_outputs,
-                      run_ampcor)
+from conftest import (IMPLS, configure_ampcor, make_images, needs_gpu, new_ampcor,
+                      read_outputs, run_ampcor)
 
 N = 384
 SHAPE = (N, N)
@@ -130,13 +130,44 @@ def test_constructor(impl, images, tmp_path, workflow):
         out = {constructor: run_ampcor(impl, images, SHAPE, tmp_path / str(constructor),
                                        n_windows=n_windows, start=(20, 20), gross_offset=gross,
                                        workflow=workflow, constructor=constructor)
-               for constructor in (False, True)}
+               for constructor in (False, True, "create")}
         for name in out[False]:
             np.testing.assert_array_equal(out[True][name], out[False][name], err_msg=name)
         np.testing.assert_array_equal(out[True]["gross_offsets"][..., 0],
                                       np.broadcast_to(gross[0], 64).reshape(n_windows))
         np.testing.assert_array_equal(out[True]["gross_offsets"][..., 1],
                                       np.broadcast_to(gross[1], 64).reshape(n_windows))
+
+
+def test_create(tmp_path):
+    """create chooses the implementation as the isce3 option gpu_enabled: True, False or None (auto)"""
+    gpu = pycuampcor.gpu_available()
+    assert gpu == ("gpu" in IMPLS)
+    gpu_cls = pycuampcor.PyCuAmpcor if gpu else None
+    assert type(pycuampcor.create()) is (gpu_cls or pycuampcor.PyCPUAmpcor)
+    assert type(pycuampcor.create(use_gpu=False)) is pycuampcor.PyCPUAmpcor
+    assert type(pycuampcor.create(use_gpu=np.bool_(False))) is pycuampcor.PyCPUAmpcor
+    if gpu:
+        assert type(pycuampcor.create(use_gpu=True)) is pycuampcor.PyCuAmpcor
+    else:
+        with pytest.raises(ValueError, match="use_gpu"):
+            pycuampcor.create(use_gpu=True)
+    # a GPU that is not available: an error if requested, else the CPU implementation
+    assert not pycuampcor.gpu_available(99)
+    with pytest.raises(ValueError, match="use_gpu"):
+        pycuampcor.create(use_gpu=True, deviceID=99)
+    assert type(pycuampcor.create(deviceID=99)) is pycuampcor.PyCPUAmpcor
+    with pytest.raises(TypeError):
+        pycuampcor.create(use_gpu="false")
+    # the parameters set the object up as the constructors; those of the other implementation
+    # (here nStreams and deviceID for the CPU) are accepted
+    ampcor = pycuampcor.create(use_gpu=False, referenceImageName=tmp_path / "ref.slc",
+                               windowSizeHeight=48, nThreads=2, nStreams=3, deviceID=1)
+    assert ampcor.windowSizeHeight == 48 and ampcor.nThreads == 2
+    with pytest.raises(RuntimeError, match="smaller than the image size|No such file|open"):
+        ampcor.runAmpcor()
+    with pytest.raises(TypeError, match="windowSize"):
+        pycuampcor.create(use_gpu=False, windowSize=32)
 
 
 def test_constructor_parameters(impl, images, tmp_path):

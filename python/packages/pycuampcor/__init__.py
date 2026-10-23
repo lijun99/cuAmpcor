@@ -7,7 +7,8 @@ PyCuAmpcor  : the CUDA implementation, available if built with CUDA support
 Parameters are set as properties, followed by setupParams() and setConstantGrossOffset()
 or setVaryingGrossOffset(), or given to the constructor as keyword arguments, e.g.,
 PyCPUAmpcor(windowSizeHeight=64, ..., grossOffsetDown=0, grossOffsetAcross=0),
-which sets the object up to run.
+which sets the object up to run. create(use_gpu=None, **params) chooses the implementation:
+the CUDA one if available (or use_gpu=True), else the CPU one.
 
 Options (e.g., workflow, derampMethod) are integer enums of pycuampcor.options
 (e.g., Workflow), set by the member, the integer value or the name (e.g., "one_pass").
@@ -22,9 +23,11 @@ The messages written (progress, warnings) are chosen with set_log_level, e.g.,
 set_log_level("warning") for the warnings only.
 """
 
+import operator
+
 from ._version import __version__
 from .options import (Algorithm, DataType, DerampAxis, DerampMethod, LogLevel,
-                      OversamplingMethod, Workflow)
+                      OversamplingMethod, Workflow, _to_flag)
 from . import _cpu
 from ._cpu import PyCPUAmpcor, has_gdal, has_hdf5
 
@@ -52,3 +55,45 @@ def set_log_level(level):
 def get_log_level():
     """The level of the messages written by pycuampcor (LogLevel)"""
     return LogLevel(_cpu._get_log_level())
+
+
+def gpu_available(device_id=0):
+    """
+    Whether the CUDA implementation is available with the GPU device_id
+
+    device_id: the CUDA device (deviceID), among those visible (CUDA_VISIBLE_DEVICES)
+    """
+    if not has_cuda:
+        return False
+    try:
+        return any(d["id"] == device_id for d in PyCuAmpcor.device_list())
+    except RuntimeError:
+        # no driver or no device
+        return False
+
+
+def create(use_gpu=None, **params):
+    """
+    Create an ampcor object of the CUDA (PyCuAmpcor) or the CPU (PyCPUAmpcor) implementation
+
+    use_gpu: True for the CUDA implementation (a ValueError if it is not built or the GPU deviceID
+        is not available), False for the CPU implementation, or None (default) for the CUDA
+        implementation if available with the GPU deviceID, else the CPU implementation
+        (the convention of the isce3 option gpu_enabled)
+    params: the parameters, as keyword arguments named as the properties (e.g., deviceID=0,
+        windowSizeHeight=64, nThreads=8), with the gross offsets grossOffsetDown and
+        grossOffsetAcross, as for the constructors: the object is then set up to run; the
+        parameters of the other implementation (e.g., nStreams for the CPU) are ignored by it
+
+    Returns the PyCuAmpcor or PyCPUAmpcor object
+    """
+    device_id = operator.index(params.get("deviceID", 0))
+    if use_gpu is None:
+        use_gpu = gpu_available(device_id)
+    elif _to_flag(use_gpu):
+        if not has_cuda:
+            raise ValueError("use_gpu: pycuampcor is built without CUDA support")
+        if not gpu_available(device_id):
+            raise ValueError(f"use_gpu: the GPU deviceID {device_id} is not available")
+    cls = PyCuAmpcor if use_gpu else PyCPUAmpcor
+    return cls(**params)
