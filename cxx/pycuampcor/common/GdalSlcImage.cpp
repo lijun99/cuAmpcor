@@ -71,6 +71,15 @@ GdalSlcImage::GdalSlcImage(const std::string& fn, size_t image_height, size_t im
 }
 
 /**
+ * How the image is read: GDAL and the driver of the raster (e.g., "GDAL, GTiff")
+ */
+std::string GdalSlcImage::description() const
+{
+    GDALDriverH driver = GDALGetDatasetDriver(dataset);
+    return driver ? std::string("GDAL, ") + GDALGetDriverShortName(driver) : std::string("GDAL");
+}
+
+/**
  * Close the raster
  */
 GdalSlcImage::~GdalSlcImage()

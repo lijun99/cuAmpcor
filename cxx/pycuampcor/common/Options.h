@@ -50,6 +50,57 @@ enum class DataType : int {
     Complex64 = 2,  ///< complex images
 };
 
+/// the name of an option, for the messages
+inline const char *optionName(Algorithm value)
+{
+    switch (value) {
+        case Algorithm::Frequency: return "frequency domain";
+        case Algorithm::Time: return "time domain";
+        case Algorithm::Coherence: return "coherence (experimental)";
+    }
+    return "?";
+}
+
+/// the name of an option, for the messages
+inline const char *optionName(Workflow value)
+{
+    return value == Workflow::OnePass ? "one-pass" : "two-pass";
+}
+
+/// the name of an option, for the messages
+inline const char *optionName(DerampMethod value)
+{
+    switch (value) {
+        case DerampMethod::Magnitude: return "magnitude";
+        case DerampMethod::Complex: return "complex";
+        case DerampMethod::None: return "none";
+    }
+    return "?";
+}
+
+/// the name of an option, for the messages
+inline const char *optionName(DerampAxis value)
+{
+    switch (value) {
+        case DerampAxis::Down: return "down";
+        case DerampAxis::Across: return "across";
+        case DerampAxis::Both: return "both axes";
+    }
+    return "?";
+}
+
+/// the name of an option, for the messages
+inline const char *optionName(OversamplingMethod value)
+{
+    return value == OversamplingMethod::Sinc ? "sinc" : "FFT";
+}
+
+/// the name of an option, for the messages
+inline const char *optionName(DataType value)
+{
+    return value == DataType::Float32 ? "float32" : "complex64";
+}
+
 /// size of a pixel in bytes
 inline std::size_t pixelSize(DataType type)
 {

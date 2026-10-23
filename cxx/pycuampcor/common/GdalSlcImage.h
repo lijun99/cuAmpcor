@@ -31,6 +31,8 @@ public:
                     size_t h_tile, size_t w_tile) override;
     /// the size of a pixel as loaded in bytes: 4 (float32) or 8 (complex64)
     size_t pixelSize() const override { return pixel_size; }
+    /// how the image is read: "GDAL" and the driver (e.g., "GDAL, GTiff")
+    std::string description() const override;
 
 private:
     std::string filename;                ///< the raster

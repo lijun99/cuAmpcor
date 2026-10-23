@@ -19,6 +19,9 @@ public:
     /// the size of a pixel (as loaded) in bytes
     virtual size_t pixelSize() const = 0;
 
+    /// how the image is read, for the messages (e.g., "raw, memory map")
+    virtual std::string description() const = 0;
+
     /// load a tile of h_tile x w_tile pixels starting at (h_offset, w_offset) to host memory,
     /// row major with a pitch of w_tile pixels
     virtual void loadToHost(void* host, size_t h_offset, size_t w_offset,
@@ -66,6 +69,8 @@ public:
     void loadToHost(void* host, size_t h_offset, size_t w_offset, size_t h_tile, size_t w_tile) override;
     /// the size of a pixel in bytes
     size_t pixelSize() const override { return pixel_size; }
+    /// how the image is read: "raw, memory map"
+    std::string description() const override { return "raw, memory map"; }
     /// unmap the window and close the file
     ~MmapSlcImage() override;
 

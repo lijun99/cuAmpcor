@@ -40,6 +40,8 @@ public:
                     size_t h_tile, size_t w_tile) override;
     /// the size of a pixel in bytes: 4 (float32) or 8 (complex64)
     size_t pixelSize() const override { return pixel_size; }
+    /// how the image is read: the HDF5 chunks and filters, decoded directly, or with the library
+    std::string description() const override;
 
     /// whether the chunks are read and decoded directly (true) or by the HDF5 library (false)
     bool directRead() const { return direct; }

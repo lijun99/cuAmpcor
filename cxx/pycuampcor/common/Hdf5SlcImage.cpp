@@ -158,15 +158,21 @@ Hdf5SlcImage::Hdf5SlcImage(const std::string& file, const std::string& dataset,
     H5Tclose(type);
     H5Sclose(space);
 
-    if (direct) {
-        std::string filters = shuffle ? (deflate ? "shuffle+deflate" : "shuffle") : (deflate ? "deflate" : "none");
-        logInfo("  HDF5 ", dataset, ": chunks ", chunkHeight, " x ", chunkWidth,
-                ", filters ", filters, ", decoded directly (cache of ", cacheCapacity,
-                " chunks, up to ", maxThreads, " threads)");
-    }
-    else {
-        logInfo("  HDF5 ", dataset, ": read with the HDF5 library");
-    }
+    logDebug("HDF5 ", dataset, ": ", description(),
+             direct ? ", cache of " + std::to_string(cacheCapacity) + " chunks" : std::string());
+}
+
+/**
+ * How the image is read: the chunks and filters, decoded directly, or with the HDF5 library
+ */
+std::string Hdf5SlcImage::description() const
+{
+    if (!direct)
+        return "HDF5, read with the HDF5 library";
+    const std::string filters = shuffle ? (deflate ? "shuffle+deflate" : "shuffle")
+                                        : (deflate ? "deflate" : "no filters");
+    return "HDF5, chunks " + std::to_string(chunkHeight) + " x " + std::to_string(chunkWidth)
+        + ", " + filters + ", decoded directly with up to " + std::to_string(maxThreads) + " threads";
 }
 
 /**
