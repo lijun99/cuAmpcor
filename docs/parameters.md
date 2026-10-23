@@ -35,6 +35,19 @@ ampcor = pycuampcor.PyCuAmpcor(referenceImageName="20151120.slc.full", windowSiz
 ampcor.runAmpcor()
 ```
 
+To choose the implementation at run time, `pycuampcor.create(use_gpu=None, **params)` takes the
+same keyword arguments and returns a `PyCuAmpcor` or a `PyCPUAmpcor`, as the isce3 option
+`gpu_enabled`: with `use_gpu=True`, the CUDA implementation (a `ValueError` if pycuampcor is built
+without CUDA support or the GPU `deviceID` is not available); with `False`, the CPU implementation;
+with `None` (default), the CUDA implementation if available with the GPU `deviceID`, else the CPU
+implementation. The parameters of the other implementation (`deviceID`, `nStreams` for the GPU,
+`nThreads` for the CPU) are ignored by it, so they can always be given. `pycuampcor.gpu_available(
+device_id=0)` tells whether the CUDA implementation can run on a GPU.
+
+```python
+ampcor = pycuampcor.create(use_gpu=None, deviceID=0, nThreads=8, referenceImageName=..., ...)
+```
+
 Unknown parameter names, and values of a wrong type, raise a `TypeError`; invalid values raise a
 `ValueError`. File names may be strings or path-like objects (e.g., `pathlib.Path`). The options
 (e.g., `workflow`, `derampMethod`) are integer enums of `pycuampcor.options`, set by the member, the

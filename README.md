@@ -61,7 +61,7 @@ import pycuampcor
 
 # two complex64 images of 2000 x 1000 pixels, in raw binary files;
 # windows of 64 x 64 pixels every 64 pixels, searched +/- 20 pixels
-ampcor = pycuampcor.PyCuAmpcor(            # or pycuampcor.PyCPUAmpcor
+ampcor = pycuampcor.create(                # PyCuAmpcor if a GPU is available, else PyCPUAmpcor
     referenceImageName="reference.slc", referenceImageHeight=2000, referenceImageWidth=1000,
     secondaryImageName="secondary.slc", secondaryImageHeight=2000, secondaryImageWidth=1000,
     windowSizeHeight=64, windowSizeWidth=64,

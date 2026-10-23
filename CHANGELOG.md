@@ -1,5 +1,18 @@
 # Changelog
 
+## 2.3.1 (unreleased)
+
+### New
+
+- `pycuampcor.create(use_gpu=None, **params)`: an ampcor object of the CUDA or the CPU
+  implementation, chosen at run time as the isce3 option `gpu_enabled`: `True` for the CUDA
+  implementation (a `ValueError` if it is not built or the GPU `deviceID` is not available),
+  `False` for the CPU implementation, `None` (default) for the CUDA implementation if available,
+  else the CPU implementation; the parameters as keyword arguments, as for the constructors. And
+  `pycuampcor.gpu_available(device_id=0)`.
+- `dense_offsets` and `geo_offsets` use the CPU implementation also when no GPU is available (they
+  failed with a CUDA build on a machine without a GPU, unless given `--cpu`).
+
 ## 2.3.0 (2026-10-21)
 
 ### License
