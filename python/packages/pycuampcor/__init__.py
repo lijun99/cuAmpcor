@@ -8,7 +8,8 @@ Parameters are set as properties, followed by setupParams() and setConstantGross
 or setVaryingGrossOffset(), or given to the constructor as keyword arguments, e.g.,
 PyCPUAmpcor(windowSizeHeight=64, ..., grossOffsetDown=0, grossOffsetAcross=0),
 which sets the object up to run. create(use_gpu=None, **params) chooses the implementation:
-the CUDA one if available (or use_gpu=True), else the CPU one.
+the CUDA one if available (or use_gpu=True), else the CPU one. window_grid(...) computes the
+grid of the windows that fit in an image (the first pixel and the number of windows).
 
 Options (e.g., workflow, derampMethod) are integer enums of pycuampcor.options
 (e.g., Workflow), set by the member, the integer value or the name (e.g., "one_pass").
@@ -97,3 +98,45 @@ def create(use_gpu=None, **params):
             raise ValueError(f"use_gpu: the GPU deviceID {device_id} is not available")
     cls = PyCuAmpcor if use_gpu else PyCPUAmpcor
     return cls(**params)
+
+
+def window_grid(height, width, window, search, skip, margin=0, start=(None, None),
+                end=(None, None), number=(None, None)):
+    """
+    The grid of the reference windows in an image: the first pixel of the first window and the
+    number of windows, down and across
+
+    height, width: the size of the reference image (referenceImageHeight, referenceImageWidth)
+    window: the size of the reference windows, (windowSizeHeight, windowSizeWidth)
+    search: the half search range, (halfSearchRangeDown, halfSearchRangeAcross)
+    skip: the distance between neighboring windows, (skipSampleDown, skipSampleAcross)
+    margin: the pixels left at the edges of the image besides the search range, e.g., the largest
+        gross offset (default 0)
+    start: the first pixel of the first window, (down, across); None (default) for after the
+        margin and the search range
+    end: the pixel after the windows, (down, across); None (default) for before the search range
+        and the margin at the end of the image
+    number: the number of windows, (down, across); None (default) for the windows between start
+        and end: (end - start - window) // skip
+
+    Each of start, end and number may be None for one direction only, e.g., (100, None).
+
+    Returns the parameters referenceStartPixelDownStatic, referenceStartPixelAcrossStatic,
+    numberWindowDown and numberWindowAcross (a dict), e.g., for PyCPUAmpcor(**grid, ...); a
+    ValueError if no window fits
+    """
+    grid = {}
+    for k, (direction, size) in enumerate((("Down", height), ("Across", width))):
+        first = margin + search[k] if start[k] is None else start[k]
+        if number[k] is None:
+            last = size - margin - search[k] if end[k] is None else end[k]
+            count = (last - first - window[k]) // skip[k]
+        else:
+            count = number[k]
+        if count <= 0:
+            raise ValueError(f"window_grid: no window fits {direction.lower()}: image size {size}, "
+                             f"window {window[k]}, search range {search[k]}, margin {margin}, "
+                             f"first pixel {first}")
+        grid[f"referenceStartPixel{direction}Static"] = first
+        grid[f"numberWindow{direction}"] = count
+    return grid

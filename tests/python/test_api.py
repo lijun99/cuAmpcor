@@ -170,6 +170,28 @@ def test_create(tmp_path):
         pycuampcor.create(use_gpu=False, windowSize=32)
 
 
+def test_window_grid():
+    """window_grid: the windows after the margin and the search range, as many as fit before them at
+    the end, or the start, end and number given (per direction)"""
+    grid = pycuampcor.window_grid(1000, 800, (64, 32), (20, 10), (32, 16), margin=5)
+    assert grid == dict(referenceStartPixelDownStatic=25, referenceStartPixelAcrossStatic=15,
+                        numberWindowDown=(1000 - 2 * 5 - 2 * 20 - 64) // 32,
+                        numberWindowAcross=(800 - 2 * 5 - 2 * 10 - 32) // 16)
+    # the start given: the windows counted from it; the end or the number given
+    grid = pycuampcor.window_grid(1000, 800, (64, 32), (20, 10), (32, 16), start=(100, None),
+                                  end=(None, 500), number=(None, 7))
+    assert grid["referenceStartPixelDownStatic"] == 100
+    assert grid["numberWindowDown"] == (1000 - 20 - 100 - 64) // 32
+    assert grid["referenceStartPixelAcrossStatic"] == 10 and grid["numberWindowAcross"] == 7
+    grid = pycuampcor.window_grid(1000, 800, (64, 32), (20, 10), (32, 16), end=(None, 500))
+    assert grid["numberWindowAcross"] == (500 - 10 - 32) // 16
+    # usable as the parameters of the constructors
+    ampcor = pycuampcor.PyCPUAmpcor(windowSizeHeight=64, windowSizeWidth=32, **grid)
+    assert ampcor.numberWindowAcross == grid["numberWindowAcross"]
+    with pytest.raises(ValueError, match="no window fits across"):
+        pycuampcor.window_grid(1000, 60, (64, 32), (20, 10), (32, 16))
+
+
 def test_constructor_parameters(impl, images, tmp_path):
     """The keyword constructor sets the parameters and sets up the object to run"""
     cls = pycuampcor.PyCuAmpcor if impl == "gpu" else pycuampcor.PyCPUAmpcor
