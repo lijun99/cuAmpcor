@@ -381,16 +381,24 @@ def estimate_offset_field(reference, secondary, inps):
     # if using a gross offset, enlarge the margin
     margin = max(inps.margin, abs(inps.azshift), abs(inps.rgshift))
 
-    # the starting pixels of the windows in the reference image: given (their first pixels, or
-    # their centers), or after the margin and the search range
-    if inps.startpixeldw is not None:
-        start_down = inps.startpixeldw - (inps.winhgt // 2 if inps.use_center else 0)
-    else:
-        start_down = margin + inps.srchgt
-    if inps.startpixelac is not None:
-        start_across = inps.startpixelac - (inps.winwidth // 2 if inps.use_center else 0)
-    else:
-        start_across = margin + inps.srcwidth
+    # the grid of the windows in the reference image: the starting pixels given (their first
+    # pixels, or their centers), or after the margin and the search range; the ending pixels
+    # given, or before the search range and the margin; the number of windows given, or as many
+    # as fit between them
+    def first_pixel(pixel, window):
+        return None if pixel is None else pixel - (window // 2 if inps.use_center else 0)
+
+    def end_pixel(pixel, window):
+        return None if pixel is None else pixel + (window // 2 if inps.use_center else 0)
+
+    grid = pycuampcor.window_grid(
+        length, width, (inps.winhgt, inps.winwidth), (inps.srchgt, inps.srcwidth),
+        (inps.skiphgt, inps.skipwidth), margin=margin,
+        start=(first_pixel(inps.startpixeldw, inps.winhgt), first_pixel(inps.startpixelac, inps.winwidth)),
+        end=(end_pixel(inps.endpixeldw, inps.winhgt), end_pixel(inps.endpixelac, inps.winwidth)),
+        number=tuple(n if n > 0 else None for n in (inps.numWinDown, inps.numWinAcross)))
+    start_down, start_across = grid['referenceStartPixelDownStatic'], grid['referenceStartPixelAcrossStatic']
+    n_down, n_across = grid['numberWindowDown'], grid['numberWindowAcross']
     print(f'the first pixel in reference image is: ({start_down}, {start_across})')
     print(f'the center pixel of the first window is : ({start_down + inps.winhgt // 2}, '
           f'{start_across + inps.winwidth // 2})')
@@ -399,19 +407,6 @@ def estimate_offset_field(reference, secondary, inps):
     if start_across < inps.srcwidth:
         print(f'Warning: the starting pixel across {start_across} is less than the search range {inps.srcwidth}. Zeros will be patched')
 
-    # the ending pixels: given, or before the search range and the margin
-    if inps.endpixeldw is not None:
-        end_down = inps.endpixeldw + (inps.winhgt // 2 if inps.use_center else 0)
-    else:
-        end_down = length - margin - inps.srchgt
-    if inps.endpixelac is not None:
-        end_across = inps.endpixelac + (inps.winwidth // 2 if inps.use_center else 0)
-    else:
-        end_across = width - margin - inps.srcwidth
-
-    # the number of windows down and across: the size of the offset field
-    n_down = inps.numWinDown if inps.numWinDown > 0 else (end_down - start_down - inps.winhgt) // inps.skiphgt
-    n_across = inps.numWinAcross if inps.numWinAcross > 0 else (end_across - start_across - inps.winwidth) // inps.skipwidth
     print(f'the number of windows: {n_down} by {n_across}')
     last_down = start_down + (n_down - 1) * inps.skiphgt + inps.winhgt
     last_across = start_across + (n_across - 1) * inps.skipwidth + inps.winwidth
@@ -454,8 +449,7 @@ def estimate_offset_field(reference, secondary, inps):
         windowSizeHeight=inps.winhgt, windowSizeWidth=inps.winwidth,
         halfSearchRangeDown=inps.srchgt, halfSearchRangeAcross=inps.srcwidth,
         skipSampleDown=inps.skiphgt, skipSampleAcross=inps.skipwidth,
-        referenceStartPixelDownStatic=start_down, referenceStartPixelAcrossStatic=start_across,
-        numberWindowDown=n_down, numberWindowAcross=n_across,
+        **grid,
         rawDataOversamplingFactor=inps.raw_oversample, corrStatWindowSize=inps.corr_stat_win_size,
         corrSurfaceZoomInWindow=2 * inps.corr_srch_size * inps.raw_oversample,
         corrSurfaceOverSamplingMethod=inps.corr_oversamplemethod,
