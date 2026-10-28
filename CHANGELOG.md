@@ -10,6 +10,13 @@
   `False` for the CPU implementation, `None` (default) for the CUDA implementation if available,
   else the CPU implementation; the parameters as keyword arguments, as for the constructors. And
   `pycuampcor.gpu_available(device_id=0)`.
+- `pycuampcor.window_grid(height, width, window, search, skip, margin=0, start, end, number)`: the
+  grid of the windows in an image (the first pixel and the number of windows, down and across), as
+  computed by `dense_offsets`: after the margin and the search range, as many windows as fit before
+  them at the end, or the first pixel, the end or the number of windows given per direction; a
+  `ValueError` if no window fits. It returns the parameters `referenceStartPixelDownStatic`,
+  `referenceStartPixelAcrossStatic`, `numberWindowDown` and `numberWindowAcross`, for the
+  constructors or `create()`.
 - `dense_offsets` and `geo_offsets` use the CPU implementation also when no GPU is available (they
   failed with a CUDA build on a machine without a GPU, unless given `--cpu`).
 

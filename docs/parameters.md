@@ -172,16 +172,27 @@ at
     (referenceStartPixelDownStatic + i skipSampleDown, referenceStartPixelAcrossStatic + j skipSampleAcross),
 
 and its secondary (search) window starts halfSearchRange pixels before, shifted by its gross offset.
-The tools `dense_offsets` and `geo_offsets` compute the grid; with the classes, compute it, e.g., down:
+The tools `dense_offsets` and `geo_offsets` compute the grid; with the classes,
+`pycuampcor.window_grid` computes it and returns these four parameters:
 
 ```python
-# the first window after the margin and the search range
-ampcor.referenceStartPixelDownStatic = margin + halfSearchRangeDown
-# as many windows as fit, with the search range and the margin at the end
-ampcor.numberWindowDown = (referenceImageHeight - 2*margin - 2*halfSearchRangeDown - windowSizeHeight) // skipSampleDown
+grid = pycuampcor.window_grid(referenceImageHeight, referenceImageWidth,
+                              window=(windowSizeHeight, windowSizeWidth),
+                              search=(halfSearchRangeDown, halfSearchRangeAcross),
+                              skip=(skipSampleDown, skipSampleAcross), margin=margin)
+ampcor = pycuampcor.PyCPUAmpcor(**grid, windowSizeHeight=windowSizeHeight, ...)
 ```
 
-and the same across. With a gross offset, make the margin at least the gross offset.
+By default, the first window is after the margin and the search range, and there are as many windows
+as fit before the search range and the margin at the end, e.g., down:
+
+```python
+referenceStartPixelDownStatic = margin + halfSearchRangeDown
+numberWindowDown = (referenceImageHeight - 2*margin - 2*halfSearchRangeDown - windowSizeHeight) // skipSampleDown
+```
+
+The first pixel (`start`), the pixel after the windows (`end`) or the number of windows (`number`) may
+be given instead, per direction. With a gross offset, make the margin at least the gross offset.
 
 After `setupParams()`, set the gross offsets (in pixels):
 
