@@ -31,6 +31,20 @@
   of the run. The previous messages (opening the images, the chunk rows processed, the files
   written) are debug messages.
 
+### Fixes
+
+- The CUDA time-domain correlator and the normalizer of the correlation surfaces (windows up to
+  1024 pixels wide) read up to a few rows past the end of the windows (the threads beyond the
+  width of a window, and in the time-domain correlator the rows below a window when the height
+  of the correlation surface is not a multiple of 8, or 4 in double precision); the values were not used, but the reads could pass the end of the
+  allocation. The loads are now bounded to the windows (the results are unchanged). Reported with
+  a GPU simulator (lijun99/cuAmpcor#3).
+- One-pass workflow: when `zoomWindowSize` is not a multiple of 2 `rawDataOversamplingFactor`
+  (e.g., odd, or 16 with a factor of 3), the margin added to the search range was too small for
+  the correlation surface extracted around a peak at the edge of the search range, which then
+  included pixels from outside the surface (the neighboring row, or past the end of the array).
+  The margin is now rounded up (unchanged for the defaults, 16 and 2).
+
 ## 2.3.0 (2026-10-21)
 
 ### License
