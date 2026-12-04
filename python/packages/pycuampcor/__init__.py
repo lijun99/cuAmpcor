@@ -9,7 +9,7 @@ or setVaryingGrossOffset(), or given to the constructor as keyword arguments, e.
 PyCPUAmpcor(windowSizeHeight=64, ..., grossOffsetDown=0, grossOffsetAcross=0),
 which sets the object up to run. create(use_gpu=None, **params) chooses the implementation:
 the CUDA one if available (or use_gpu=True), else the CPU one. window_grid(...) computes the
-grid of the windows that fit in an image (the first pixel and the number of windows).
+grid of the windows in an image (the first pixel and the number of windows, as in ISCE2 and isce3).
 
 Options (e.g., workflow, derampMethod) are integer enums of pycuampcor.options
 (e.g., Workflow), set by the member, the integer value or the name (e.g., "one_pass").
@@ -117,13 +117,15 @@ def window_grid(height, width, window, search, skip, margin=0, start=(None, None
     end: the pixel after the windows, (down, across); None (default) for before the search range
         and the margin at the end of the image
     number: the number of windows, (down, across); None (default) for the windows between start
-        and end: (end - start - window) // skip
+        and end: (end - start - window) // skip, as in ISCE2 (cuDenseOffsets.py) and isce3
+        (dense_offsets, offsets_product), which may leave room for one more window at the end
 
     Each of start, end and number may be None for one direction only, e.g., (100, None).
 
     Returns the parameters referenceStartPixelDownStatic, referenceStartPixelAcrossStatic,
     numberWindowDown and numberWindowAcross (a dict), e.g., for PyCPUAmpcor(**grid, ...); a
-    ValueError if no window fits
+    ValueError if the number of windows is not positive (by default, with fewer than window + skip
+    pixels between start and end)
     """
     grid = {}
     for k, (direction, size) in enumerate((("Down", height), ("Across", width))):
@@ -131,12 +133,18 @@ def window_grid(height, width, window, search, skip, margin=0, start=(None, None
         if number[k] is None:
             last = size - margin - search[k] if end[k] is None else end[k]
             count = (last - first - window[k]) // skip[k]
+            if count <= 0:
+                raise ValueError(
+                    f"window_grid: no windows {direction.lower()}: {last - first} pixels between the "
+                    f"first pixel {first} and the end {last} (image size {size}, search range "
+                    f"{search[k]}, margin {margin}); the windows need window + skip = "
+                    f"{window[k] + skip[k]} pixels at least ((end - start - window) // skip, as in "
+                    "ISCE2 and isce3)")
         else:
             count = number[k]
-        if count <= 0:
-            raise ValueError(f"window_grid: no window fits {direction.lower()}: image size {size}, "
-                             f"window {window[k]}, search range {search[k]}, margin {margin}, "
-                             f"first pixel {first}")
+            if count <= 0:
+                raise ValueError(f"window_grid: the number of windows {direction.lower()} is not "
+                                 f"positive ({count})")
         grid[f"referenceStartPixel{direction}Static"] = first
         grid[f"numberWindow{direction}"] = count
     return grid

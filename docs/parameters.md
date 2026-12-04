@@ -183,8 +183,9 @@ grid = pycuampcor.window_grid(referenceImageHeight, referenceImageWidth,
 ampcor = pycuampcor.PyCPUAmpcor(**grid, windowSizeHeight=windowSizeHeight, ...)
 ```
 
-By default, the first window is after the margin and the search range, and there are as many windows
-as fit before the search range and the margin at the end, e.g., down:
+By default, the first window is after the margin and the search range, and the windows before the
+search range and the margin at the end are counted as in ISCE2 (`cuDenseOffsets.py`) and isce3
+(`dense_offsets`, `offsets_product`), which may leave room for one more window, e.g., down:
 
 ```python
 referenceStartPixelDownStatic = margin + halfSearchRangeDown

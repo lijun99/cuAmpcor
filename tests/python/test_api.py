@@ -171,8 +171,8 @@ def test_create(tmp_path):
 
 
 def test_window_grid():
-    """window_grid: the windows after the margin and the search range, as many as fit before them at
-    the end, or the start, end and number given (per direction)"""
+    """window_grid: the windows after the margin and the search range, counted as in ISCE2 and isce3
+    before them at the end, or the start, end and number given (per direction)"""
     grid = pycuampcor.window_grid(1000, 800, (64, 32), (20, 10), (32, 16), margin=5)
     assert grid == dict(referenceStartPixelDownStatic=25, referenceStartPixelAcrossStatic=15,
                         numberWindowDown=(1000 - 2 * 5 - 2 * 20 - 64) // 32,
@@ -188,8 +188,12 @@ def test_window_grid():
     # usable as the parameters of the constructors
     ampcor = pycuampcor.PyCPUAmpcor(windowSizeHeight=64, windowSizeWidth=32, **grid)
     assert ampcor.numberWindowAcross == grid["numberWindowAcross"]
-    with pytest.raises(ValueError, match="no window fits across"):
+    # 40 pixels between the search ranges, for windows of 32 every 16: none (as in ISCE2 and isce3)
+    with pytest.raises(ValueError, match="no windows across: 40 pixels .* window \\+ skip = 48"):
         pycuampcor.window_grid(1000, 60, (64, 32), (20, 10), (32, 16))
+    assert pycuampcor.window_grid(1000, 68, (64, 32), (20, 10), (32, 16))["numberWindowAcross"] == 1
+    with pytest.raises(ValueError, match="number of windows down is not positive"):
+        pycuampcor.window_grid(1000, 800, (64, 32), (20, 10), (32, 16), number=(0, None))
 
 
 def test_constructor_parameters(impl, images, tmp_path):

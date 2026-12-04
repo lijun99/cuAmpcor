@@ -42,7 +42,8 @@ The images are
 
 The windows are `--wh` x `--ww` pixels (down x across, i.e., azimuth x range), every `--kh` x `--kw`
 pixels, searched ±`--sh` x ±`--sw` pixels. By default, the first window starts after the margin
-(`--mm`) and the search range, and the windows cover the image, as many as fit:
+(`--mm`) and the search range, and the windows cover the image, counted as in ISCE2 and isce3 (which
+may leave room for one more window at the end):
 
     numberWindowDown = (length - 2 margin - 2 sh - wh) // kh
 
