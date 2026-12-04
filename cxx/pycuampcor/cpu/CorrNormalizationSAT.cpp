@@ -59,14 +59,17 @@ void cuCorrNormalizeSAT(ArraysView<real_type> correlation, ArraysView<const real
             return bottomright + topleft - topright - bottomleft;
         };
 
-        // normalize the correlation surface
+        // normalize the correlation surface; 0 where the secondary patch is constant (its variance
+        // below the floor relative to the energy of the secondary window), or the reference
+        const double varianceFloor = VARIANCE_FLOOR*sat2[secondaryNX*secondaryNY-1];
         real_type *corr = correlation.array(imageid).data_handle();
         for(int tx = 0; tx < corNX; tx++)
             for(int ty = 0; ty < corNY; ty++) {
                 const double secondarySum = areaSum(sat, tx, ty);
                 const double secondarySum2 = areaSum(sat2, tx, ty);
-                const double norm2 = (secondarySum2-secondarySum*secondarySum/referenceSize)*refSum2;
-                corr[tx*corNY+ty] *= 1.0/std::sqrt(norm2 + EPSILON);
+                const double variance = secondarySum2-secondarySum*secondarySum/referenceSize;
+                corr[tx*corNY+ty] = (variance > varianceFloor && refSum2 > 0)
+                    ? corr[tx*corNY+ty]/std::sqrt(variance*refSum2) : 0;
             }
     }
 }

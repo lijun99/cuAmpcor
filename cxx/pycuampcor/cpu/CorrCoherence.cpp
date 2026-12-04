@@ -126,13 +126,16 @@ void CoherenceCorrelator::execute(ArraysView<const complex_type> templates,
             const double bottomleft = (ty > 0) ? a(tx+h-1, ty-1) : 0.0;
             return bottomright + topleft - topright - bottomleft;
         };
-        // the squared coherence at each shift
+        // the squared coherence at each shift; 0 where the secondary patch is constant (its
+        // variance below the floor relative to the energy of the secondary window), or the reference
+        const double varianceFloor = VARIANCE_FLOOR*satNorm(H-1, W-1);
         for (int tx = 0; tx < corNX; tx++)
             for (int ty = 0; ty < corNY; ty++) {
                 const double sx = area(satReal, tx, ty), sy = area(satIm, tx, ty);
-                const double norm2 = (area(satNorm, tx, ty) - (sx*sx + sy*sy)/n)*refSum2[k];
+                const double variance = area(satNorm, tx, ty) - (sx*sx + sy*sy)/n;
                 const complex_type c = padded(k, tx, ty);
-                results(k, tx, ty) = (double(c.x)*c.x + double(c.y)*c.y)/(norm2 + EPSILON);
+                results(k, tx, ty) = (variance > varianceFloor && refSum2[k] > 0)
+                    ? (double(c.x)*c.x + double(c.y)*c.y)/(variance*refSum2[k]) : 0;
             }
     }
 }

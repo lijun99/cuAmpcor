@@ -132,6 +132,27 @@ def test_zoom_window_small_one_pass(impl, images, tmp_path):
     assert np.all(np.abs(err) < 0.1)
 
 
+@pytest.mark.parametrize("algorithm", ["frequency", "time", "coherence"])
+@pytest.mark.parametrize("amplitude", [1, 100])
+def test_zero_filled_secondary(impl, algorithm, amplitude, tmp_path):
+    """Windows searching into a zero-filled area of the secondary image (no data, or outside the
+    image): the constant patches there give no correlation peak at any amplitude of the images
+    (an absolute floor of their variance gave false peaks there above about 10)"""
+    shape = (256, 256)
+    ref, sec = make_images(tmp_path / "images", shape, (0.0, 0.0))
+    for name, zero in ((ref, False), (sec, True)):
+        data = np.fromfile(name, np.complex64).reshape(shape) * amplitude
+        if zero:
+            data[:, 160:] = 0
+        data.tofile(name)
+    out = run_ampcor(impl, (ref, sec), shape, tmp_path / "out", algorithm=algorithm,
+                     windowSizeHeight=32, windowSizeWidth=32, halfSearchRangeDown=8,
+                     halfSearchRangeAcross=40, skipSampleDown=32, skipSampleAcross=10,
+                     start=(16, 100), n_windows=(2, 6))
+    # the reference windows (across 100 to 181) overlap the valid secondary pixels (to 159)
+    assert np.all(np.abs(out["dense_offsets"]) < 0.1)
+
+
 @pytest.mark.parametrize("workflow", [0, 1])
 def test_noisy_images(impl, workflow, tmp_path_factory, tmp_path):
     """Decorrelated images: most offsets are still close to the truth"""

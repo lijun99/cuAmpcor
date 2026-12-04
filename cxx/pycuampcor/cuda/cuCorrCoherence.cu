@@ -142,9 +142,13 @@ __global__ void coherenceNormalize_kernel(ArraysView<real_type> results,
     if (tx < results.height() && ty < results.width()) {
         const real_type sx = areaSum(sat, k, tx, ty, h, w);
         const real_type sy = areaSum(satImag, k, tx, ty, h, w);
-        const real_type norm2 = (areaSum(sat2, k, tx, ty, h, w) - (sx*sx + sy*sy)/(h*w))*referenceSum2[k];
+        const real_type variance = areaSum(sat2, k, tx, ty, h, w) - (sx*sx + sy*sy)/(h*w);
+        // 0 where the secondary patch is constant (its variance below the floor relative to the
+        // energy of the secondary window, the last value of sat2), or the reference
+        const real_type varianceFloor = VARIANCE_FLOOR*sat2(k, sat2.height() - 1, sat2.width() - 1);
         const complex_type c = correlation(k, tx, ty);
-        results(k, tx, ty) = (c.x*c.x + c.y*c.y)/(norm2 + EPSILON);
+        results(k, tx, ty) = (variance > varianceFloor && referenceSum2[k] > 0)
+            ? (c.x*c.x + c.y*c.y)/(variance*referenceSum2[k]) : real_type(0);
     }
 }
 

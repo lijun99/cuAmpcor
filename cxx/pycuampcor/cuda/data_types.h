@@ -47,6 +47,13 @@ constexpr real_type EPSILON = FLT_EPSILON;
 constexpr real_type REAL_MAX = FLT_MAX;
 #endif
 
+/// the floor of the variance of a secondary patch, relative to the energy (the sum of the squared
+/// values) of its whole secondary window, below which the patch is taken as constant (e.g., the
+/// zeros outside the image or no data) and its normalized correlation as 0: the round-off of the
+/// correlations by FFTs, about EPSILON log2(N) times the energies, then gives normalized values
+/// below about 1e-4 log2(N) at any amplitude of the images (an absolute floor doesn't)
+constexpr real_type VARIANCE_FLOOR = (1e4*EPSILON)*(1e4*EPSILON);
+
 // the pixel types of the images (single precision)
 using image_complex_type = float2;   ///< the pixel type of the complex images
 using image_real_type = float;       ///< the pixel type of the real images

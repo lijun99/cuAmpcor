@@ -240,10 +240,13 @@ __global__ void cuCorrNormalizeSAT_kernel(ArraysView<real_type> correlation,
         bottomright = sat2[(tx+referenceNX-1)*secondaryNY+(ty+referenceNY-1)];
         real_type secondarySum2 = bottomright + topleft - topright - bottomleft;
 
-        // compute the normalization
-        real_type norm2 = (secondarySum2-secondarySum*secondarySum/(referenceNX*referenceNY))*refSum2;
-        // normalize the correlation surface
-        correlation(imageid, tx, ty) *= rsqrt(norm2 + EPSILON);
+        // normalize the correlation surface; 0 where the secondary patch is constant (its variance
+        // below the floor relative to the energy of the secondary window, the last value of sat2),
+        // or the reference
+        const real_type variance = secondarySum2-secondarySum*secondarySum/(referenceNX*referenceNY);
+        const real_type varianceFloor = VARIANCE_FLOOR*sat2[secondarySat.arraySize()-1];
+        correlation(imageid, tx, ty) = (variance > varianceFloor && refSum2 > 0)
+            ? correlation(imageid, tx, ty)*rsqrt(variance*refSum2) : real_type(0);
     }
 }
 
