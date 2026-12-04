@@ -108,7 +108,7 @@ oversampled windows and a smaller search range.
 
 | PyCuAmpcor | C++/CUDA | ampcor.F | Notes |
 |:---|:---|:---|:---|
-| N/A | halfZoomWindowSizeRaw | i_srchp(p) = 4 | the smaller search range: corrSurfaceZoomInWindow / (2 rawDataOversamplingFactor) |
+| N/A | halfZoomWindowSizeRaw | i_srchp(p) = 4 | the smaller search range: corrSurfaceZoomInWindow / (2 rawDataOversamplingFactor), rounded down (at least 1) |
 
 **Difference from ROI_PAC:** ROI_PAC centers the extracted window at the peak, padding zeros where it
 extends beyond the secondary window (a peak near its edge). PyCuAmpcor shifts the extraction away
@@ -143,6 +143,8 @@ from the peak instead, so that all its pixels are in the secondary window.
 * Cross-correlate the oversampled reference and secondary windows, and normalize, as in step 2.
 * The correlation surface is (2 halfZoomWindowSizeRaw rawDataOversamplingFactor + 1) pixels in each
   direction; its last row and column are dropped, so that its size, corrSurfaceZoomInWindow, is even.
+  corrSurfaceZoomInWindow is therefore a multiple of 2 rawDataOversamplingFactor (e.g., 16 for 2,
+  or 12 for 3); another value is rounded down to one (and to at least 2 rawDataOversamplingFactor).
 
 | PyCuAmpcor | C++/CUDA | ampcor.F | Notes |
 |:---|:---|:---|:---|

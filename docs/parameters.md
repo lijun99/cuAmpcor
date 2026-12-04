@@ -108,7 +108,7 @@ numberWindowAcross, row major; float32 (float64 if built with `PYCUAMPCOR_DOUBLE
 | rawDataOversamplingFactor | 2 | the antialiasing oversampling of the windows (2 for SLCs) |
 | derampMethod | `magnitude` | before the oversampling: `magnitude` (0, take the amplitudes, e.g., for TOPS), `complex` (1, remove a linear phase ramp) or `none` (2) |
 | derampAxis | `both` | the axes of the ramp: `down` (0), `across` (1) or `both` (2) |
-| corrSurfaceZoomInWindow | 16 | the size of the correlation surface (at the oversampled spacing) around the peak to oversample; 16 as in ROI_PAC |
+| corrSurfaceZoomInWindow | 16 | the size of the correlation surface (at the oversampled spacing) around the peak to oversample; 16 as in ROI_PAC; in the two-pass workflow, a multiple of 2 rawDataOversamplingFactor (rounded down, with a warning) |
 | corrSurfaceOverSamplingFactor | 16 | the oversampling factor of the correlation surface |
 | corrSurfaceOverSamplingMethod | `fft` | `fft` (0) or `sinc` (1) |
 | corrStatWindowSize | 21 | the size of the correlation surface around the peak for the SNR and the covariance |

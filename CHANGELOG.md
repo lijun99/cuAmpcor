@@ -46,6 +46,13 @@
   the correlation surface extracted around a peak at the edge of the search range, which then
   included pixels from outside the surface (the neighboring row, or past the end of the array).
   The margin is now rounded up (unchanged for the defaults, 16 and 2).
+- Two-pass workflow: when `zoomWindowSize` (`corrSurfaceZoomInWindow`) is not a multiple of 2
+  `rawDataOversamplingFactor` (e.g., 10 for 2), the correlation surface around the peak (2
+  `halfZoomWindowSizeRaw` `rawDataOversamplingFactor` pixels, with `halfZoomWindowSizeRaw`
+  rounded down, e.g., 8) was smaller than the oversampler (`zoomWindowSize`), which padded it with
+  zeros at its edges, moving the sub-pixel peak by one oversampling step in some windows. `zoomWindowSize` is now rounded down to a multiple of 2
+  `rawDataOversamplingFactor`, at least that, with a warning (unchanged for multiples, e.g., the
+  defaults, 16 and 2).
 
 ## 2.3.0 (2026-10-21)
 
