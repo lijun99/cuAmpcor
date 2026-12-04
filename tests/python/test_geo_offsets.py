@@ -119,6 +119,18 @@ def test_band_and_bbox(impl, images, tmp_path):
     np.testing.assert_array_equal(bands["east"], expected["east"][1:4, 1:4])
 
 
+def test_band_same_file_names(impl, images, tmp_path):
+    """The second band of images of the same file name, in different directories"""
+    (tmp_path / "a").mkdir()
+    (tmp_path / "b").mkdir()
+    ref = write_raster(tmp_path / "a" / "image.tif", [np.zeros_like(images[2]), images[2]], REF[0])
+    sec = write_raster(tmp_path / "b" / "image.tif", [np.zeros_like(images[3]), images[3]], SEC[0])
+    expected, egt = run(impl, images[0], images[1], tmp_path / "all")
+    bands, gt = run(impl, ref, sec, tmp_path / "same", "--band", "2")
+    np.testing.assert_allclose(gt, egt)
+    np.testing.assert_array_equal(bands["east"], expected["east"])
+
+
 def test_errors(images, tmp_path):
     """Images of different coordinate systems or pixel sizes are errors"""
     utm12 = write_raster(tmp_path / "utm12.tif", [images[3]], SEC[0], epsg=32612)

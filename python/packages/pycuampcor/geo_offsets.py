@@ -133,12 +133,18 @@ class Raster:
         if self.gt[2] != 0 or self.gt[4] != 0:
             raise RuntimeError(f'{fname} is not north-up (rotated geotransform); warp it first (gdalwarp)')
 
-    def source(self, outdir):
-        """The name of the band for the GDAL reader of pycuampcor (a VRT of the band if not the first)"""
+    def source(self, outdir, role):
+        """
+        The name of the band for the GDAL reader of pycuampcor (a VRT of the band if not the first)
+        @param outdir the directory of the VRT
+        @param role 'reference' or 'secondary', in the name of the VRT: the images may have the same
+            file name (in different directories)
+        """
         if self.band == 1:
             return self.fname
         gdal = gdal_module()
-        vrt = os.path.join(outdir, f'{os.path.splitext(os.path.basename(self.fname))[0]}_band{self.band}.vrt')
+        base = os.path.splitext(os.path.basename(self.fname))[0]
+        vrt = os.path.join(outdir, f'{role}_{base}_band{self.band}.vrt')
         gdal.Translate(vrt, self.ds, format='VRT', bandList=[self.band])
         return vrt
 
@@ -259,9 +265,9 @@ def estimate_displacements(inps):
     os.makedirs(work, exist_ok=True)
     raw = {name: os.path.join(work, f'{name}.bip') for name in ('offset', 'gross', 'snr', 'cov', 'peak')}
     params = dict(
-        referenceImageName=ref.source(work), referenceImageReader='gdal',
+        referenceImageName=ref.source(work, 'reference'), referenceImageReader='gdal',
         referenceImageHeight=ref.length, referenceImageWidth=ref.width, referenceImageDataType=data_type,
-        secondaryImageName=sec.source(work), secondaryImageReader='gdal',
+        secondaryImageName=sec.source(work, 'secondary'), secondaryImageReader='gdal',
         secondaryImageHeight=sec.length, secondaryImageWidth=sec.width, secondaryImageDataType=data_type,
         windowSizeHeight=size[0], windowSizeWidth=size[1],
         halfSearchRangeDown=search[0], halfSearchRangeAcross=search[1],
