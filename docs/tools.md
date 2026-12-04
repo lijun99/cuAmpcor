@@ -78,7 +78,7 @@ beyond the image are padded with zeros, and their results may be wrong.
 | Option | Default | Notes |
 |:---|:---|:---|
 | `--wf` | 0 | 0 = two-pass, 1 = one-pass (see [the algorithm](algorithm.md)) |
-| `--alg` | 0 | 0 = frequency domain, 1 = time domain, of the amplitudes; 2 = coherence (experimental), of the complex windows, with `--drmp 1` |
+| `--alg` | 0 | 0 = frequency domain, 1 = time domain, of the amplitudes; 2 = coherence (experimental), of the complex windows, with `--drmp 1` (see [when to use it](algorithm.md#when-to-use-it)) |
 | `--drmp` | 0 | before the oversampling: 0 = the amplitudes (e.g., TOPS), 1 = remove a linear phase ramp (e.g., stripmap SLCs with a Doppler centroid), 2 = no deramping |
 | `--raw-osf` | 2 | the antialiasing oversampling of the windows |
 | `--oo` | 32 | the oversampling of the correlation surface; the sub-pixel step is 1 / (2 x 32) pixel |

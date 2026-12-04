@@ -214,3 +214,27 @@ squared coherence.
     where the coherence is above about 0.5.
   * Where the coherence is lost (e.g., fast ice, long time spans, C-band in the melt season), it
     fails: use the amplitudes.
+
+### When to use it
+
+The amplitude correlation remains the default, in `dense_offsets`, `geo_offsets` and the
+examples, and the coherence is not offered in the isce3 workflows (their
+`cross_correlation_domain` is `frequency` or `spatial`, both of the amplitudes). The gain on real
+data is small and limited to a narrow range of coherence, and with the coregistration settings of
+NISAR it is none where the offsets are reliable.
+
+* It is not recommended for coregistration: at the oversampling of the correlation surface used
+  there (16), the offsets were the same as with the amplitudes on the test pairs (a median
+  coherence of 0.21 and 0.76). The gain (10–30% smoother offsets at a coherence of 0.3–0.7) shows
+  only with a finely oversampled surface (`--oo 128`), and is a loss above about 0.9.
+* To try it, take a pair of stripmap SLCs (with a linear phase ramp) over an area of moderate
+  coherence and little surface change, run `dense_offsets --alg 2 --drmp 1 --oo 128` beside the
+  default, and compare the smoothness of the offsets. The peak value output is then the squared
+  coherence, not the correlation of the amplitudes; thresholds set for the SNR or the amplitude
+  correlation do not apply. A small bias (-0.002 to -0.005 pixel, vs -0.001 to -0.003 with the
+  amplitudes) was seen on synthetic images, and not investigated.
+* Do not use it for low coherence (below about 0.3), fast-moving surfaces (glaciers, landslides),
+  long time spans, TOPS images (a quadratic phase ramp), or amplitude-only and optical images.
+* Worth reconsidering if a data set where moderate coherence is common (e.g., C-band over
+  vegetation) shows clearly smoother offsets than the amplitudes;
+  the next step would then be a `coherence` value of `cross_correlation_domain` in isce3.

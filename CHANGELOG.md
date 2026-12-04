@@ -30,6 +30,8 @@
   10%, with the elapsed and the estimated remaining time; the outputs with their bands; and the time
   of the run. The previous messages (opening the images, the chunk rows processed, the files
   written) are debug messages.
+- docs/algorithm.md: when to use the coherent cross-correlation (`algorithm="coherence"`), and
+  when not; it remains experimental and opt-in, the amplitude correlation the default.
 
 ### Fixes
 
