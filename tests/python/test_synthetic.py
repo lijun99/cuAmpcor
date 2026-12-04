@@ -104,6 +104,21 @@ def test_window_sizes(impl, images, tmp_path):
     assert np.all(np.abs(err) < 0.1)
 
 
+@pytest.mark.parametrize("ovs_method", [0, 1])
+def test_zoom_window_not_multiple(impl, ovs_method, images, tmp_path):
+    """Two-pass: a zoom window not a multiple of 2*rawDataOversamplingFactor (10 for 2) is
+    rounded down (to 8), with the same results"""
+    params = dict(workflow="two_pass", corrSurfaceOverSamplingMethod=ovs_method)
+    out10 = run_ampcor(impl, images, SHAPE, tmp_path / "zoom10", corrSurfaceZoomInWindow=10,
+                       **params)
+    out8 = run_ampcor(impl, images, SHAPE, tmp_path / "zoom8", corrSurfaceZoomInWindow=8,
+                      **params)
+    for name in out8:
+        np.testing.assert_array_equal(out10[name], out8[name], err_msg=name)
+    err = out10["dense_offsets"] - np.array(SHIFT)
+    assert np.all(np.abs(err) < 0.1)
+
+
 @pytest.mark.parametrize("workflow", [0, 1])
 def test_noisy_images(impl, workflow, tmp_path_factory, tmp_path):
     """Decorrelated images: most offsets are still close to the truth"""

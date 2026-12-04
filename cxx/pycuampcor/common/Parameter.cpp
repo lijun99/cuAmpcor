@@ -87,7 +87,16 @@ void Parameter::_setupParameters_TwoPass()
         2*rawDataOversamplingFactor;
     corrZoomWindowSize = std::min(zoomWindowSize, corrSurfaceActualSize);
 
-    halfZoomWindowSizeRaw = corrZoomWindowSize/(2*rawDataOversamplingFactor); // 8*2/(2*2) = 4
+    // the zoom window is the correlation surface of the oversampled windows searched over
+    // halfZoomWindowSizeRaw raw pixels each way (without its last row and column), so it is a
+    // multiple of 2*rawDataOversamplingFactor: rounded down, and at least one raw pixel each way
+    halfZoomWindowSizeRaw = std::max(corrZoomWindowSize/(2*rawDataOversamplingFactor), 1); // 8*2/(2*2) = 4
+    if (corrZoomWindowSize != 2*halfZoomWindowSizeRaw*rawDataOversamplingFactor) {
+        logWarning("zoomWindowSize ", zoomWindowSize, " is not a multiple of 2*rawDataOversamplingFactor (",
+            2*rawDataOversamplingFactor, "); the two-pass workflow uses ",
+            2*halfZoomWindowSizeRaw*rawDataOversamplingFactor);
+        corrZoomWindowSize = 2*halfZoomWindowSizeRaw*rawDataOversamplingFactor;
+    }
 
     windowSizeWidth = windowSizeWidthRaw*rawDataOversamplingFactor;  //
     windowSizeHeight = windowSizeHeightRaw*rawDataOversamplingFactor;

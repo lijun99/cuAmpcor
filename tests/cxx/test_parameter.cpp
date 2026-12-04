@@ -65,6 +65,30 @@ TEST(ParameterTest, TwoPassZoomWindowLimitedBySearchRange)
     EXPECT_EQ(p.corrZoomWindowSize, 16);
 }
 
+TEST(ParameterTest, TwoPassZoomWindowMultipleOfOversampling)
+{
+    // the zoom window is the correlation surface of the oversampled windows, searched over
+    // halfZoomWindowSizeRaw raw pixels each way: rounded down to a multiple of
+    // 2*rawDataOversamplingFactor, and at least that
+    Parameter p;
+    setWindows(p);
+    p.workflow = Workflow::TwoPass;
+    const struct { int zoom, factor, used; } cases[] = {
+        {10, 2, 8}, {15, 2, 12}, {16, 3, 12}, {17, 3, 12}, {3, 2, 4}, {12, 3, 12}};
+    for (const auto &c : cases) {
+        p.zoomWindowSize = c.zoom;
+        p.rawDataOversamplingFactor = c.factor;
+        setupParameters(p);
+        EXPECT_EQ(p.corrZoomWindowSize, c.used) << "zoom " << c.zoom << ", factor " << c.factor;
+        EXPECT_EQ(p.corrZoomWindowSize, 2*p.halfZoomWindowSizeRaw*c.factor);
+        // the size of the surface oversampled (the correlation surface without its last row)
+        EXPECT_EQ(p.searchWindowSizeWidth - p.windowSizeWidth, p.corrZoomWindowSize);
+        EXPECT_EQ(p.searchWindowSizeHeight - p.windowSizeHeight, p.corrZoomWindowSize);
+        // the input is kept
+        EXPECT_EQ(p.zoomWindowSize, c.zoom);
+    }
+}
+
 TEST(ParameterTest, OnePassSizes)
 {
     Parameter p;
