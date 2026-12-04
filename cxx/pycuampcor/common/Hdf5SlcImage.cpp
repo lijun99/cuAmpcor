@@ -179,7 +179,8 @@ std::string Hdf5SlcImage::description() const
  * Check whether the dataset can be read directly, and locate its chunks and size the cache if so
  *
  * Direct reading needs a chunked layout, no user block, a zero fill value, and the filters
- * none, deflate, or shuffle then deflate (and HDF5 >= 1.14 for H5Dchunk_iter).
+ * none, deflate, or shuffle then deflate, applied to the partial edge chunks too (and HDF5 >= 1.14
+ * for H5Dchunk_iter).
  */
 void Hdf5SlcImage::inspectLayout(hid_t dcpl, size_t buffer_size)
 {
@@ -221,6 +222,12 @@ void Hdf5SlcImage::inspectLayout(hid_t dcpl, size_t buffer_size)
         else
             return;
     }
+    // partial edge chunks stored unfiltered (H5D_CHUNK_DONT_FILTER_PARTIAL_CHUNKS, their filter
+    // masks unset); leave it to the library
+    unsigned chunkOptions = 0;
+    if (nFilters > 0 && (H5Pget_chunk_opts(dcpl, &chunkOptions) < 0
+                         || (chunkOptions & H5D_CHUNK_DONT_FILTER_PARTIAL_CHUNKS)))
+        return;
     // the chunk grid
     hsize_t chunkDims[2];
     if (H5Pget_chunk(dcpl, 2, chunkDims) != 2)

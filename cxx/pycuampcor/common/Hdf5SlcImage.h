@@ -16,8 +16,8 @@ namespace pycuampcor {
 /// read from the file and decoded in parallel without calling the HDF5 library, and kept in
 /// a cache of up to buffer_size GB shared by all workers. Each worker decodes the chunks missing
 /// for its tile with up to max_threads threads (set by PYCUAMPCOR_HDF5_THREADS, default 8).
-/// Other datasets (contiguous, other filters, a user block, a non-zero fill value) are read
-/// with the HDF5 library (H5Dread).
+/// Other datasets (contiguous, other filters, unfiltered partial edge chunks, a user block, a
+/// non-zero fill value) are read with the HDF5 library (H5Dread).
 class Hdf5SlcImage : public SlcImage {
 public:
     /// open a 2D dataset of an HDF5 file as an image of image_height x image_width pixels

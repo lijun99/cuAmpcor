@@ -151,8 +151,8 @@ reader explicitly. In all cases the image size and pixel type are given by the p
   without shuffle (as the NISAR products), are read without the HDF5 library: the chunks are located
   once, read and decoded in parallel, and kept in a cache of mmapSize GB shared by the workers
   (`PYCUAMPCOR_HDF5_THREADS` caps the decoding threads, 8 by default). Other datasets (contiguous,
-  other filters, files with a user block) are read with the HDF5 library. No intermediate copy of the
-  image is made.
+  other filters, partial edge chunks left unfiltered, files with a user block) are read with the
+  HDF5 library. No intermediate copy of the image is made.
 * **GDAL rasters** (if built with GDAL, `pycuampcor.has_gdal`): GeoTIFF, VRT, or any raster of GDAL.
   The first band is read, and converted by GDAL to the pixel type of the image: a real band of any type
   (e.g., Byte, UInt16, Int16, Float64) to float32 (referenceImageDataType / secondaryImageDataType =

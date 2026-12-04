@@ -130,6 +130,45 @@ def test_hdf5_userblock(impl, images, raw_results, tmp_path, capfd):
     assert capfd.readouterr().out.count("read with the HDF5 library") == 2
 
 
+def hdf5_library():
+    """The HDF5 library loaded by h5py (ctypes), for the functions h5py does not wrap, or None"""
+    import ctypes
+    import h5py.h5p  # noqa: F401 (loads the library)
+    try:
+        with open("/proc/self/maps") as f:
+            path = next(line.split()[-1] for line in f if "libhdf5" in line and "hl" not in line.split("/")[-1])
+    except (OSError, StopIteration):
+        return None
+    lib = ctypes.CDLL(path)
+    lib.H5Pset_chunk_opts.argtypes = [ctypes.c_int64, ctypes.c_uint]
+    return lib
+
+
+def test_hdf5_unfiltered_partial_chunks(impl, images, raw_results, tmp_path, capfd):
+    """Datasets whose partial edge chunks are stored unfiltered (H5D_CHUNK_DONT_FILTER_PARTIAL_CHUNKS) are read with the library"""
+    lib = hdf5_library()
+    if lib is None:
+        pytest.skip("the HDF5 library of h5py is not found")
+    h5 = []
+    for k, fname in zip(("ref", "sec"), images):
+        data = read_raw(fname)
+        dcpl = h5py.h5p.create(h5py.h5p.DATASET_CREATE)
+        dcpl.set_chunk((160, 256))  # the partial chunks cover most of the image
+        dcpl.set_shuffle()
+        dcpl.set_deflate(4)
+        assert lib.H5Pset_chunk_opts(dcpl.id, 0x0002) >= 0  # H5D_CHUNK_DONT_FILTER_PARTIAL_CHUNKS
+        path = tmp_path / f"{k}.h5"
+        with h5py.File(path, "w") as f:
+            space = h5py.h5s.create_simple(SHAPE)
+            dset = h5py.h5d.create(f.id, DATASET.encode(), h5py.h5t.py_create(data.dtype), space,
+                                   dcpl=dcpl, lcpl=f._lcpl)
+            dset.write(h5py.h5s.ALL, h5py.h5s.ALL, data)
+        h5.append(f"HDF5:{path}:{DATASET}")
+    out = run_ampcor(impl, tuple(h5), SHAPE, tmp_path / "out")
+    assert_same(out, raw_results(impl))
+    assert capfd.readouterr().out.count("read with the HDF5 library") == 2
+
+
 def test_hdf5_real_images(impl, tmp_path):
     """Real (amplitude) float32 images"""
     images = make_images(tmp_path / "images", SHAPE, SHIFT, dtype=np.float32, bandwidth=0.5)
