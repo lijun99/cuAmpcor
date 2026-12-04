@@ -197,14 +197,17 @@ void cuSubPixelOffset(ArraysView<const int2> offsetInit,
  */
 __global__ void cuSubPixelOffset2Pass_kernel(ArraysView<const int2> offsetInit,
                                         ArraysView<const int2> offsetZoomIn,
+                                        ArraysView<const int2> surfaceStart,
                                         ArraysView<real2_type> offsetFinal,
-                                        const real_type OSratio,
+                                        const real_type OSratio, const int zoomInRatio,
                                         const real_type xoffset, const real_type yoffset, const int size)
 {
     int idx = threadIdx.x + blockDim.x*blockIdx.x;
     if (idx >= size) return;
-    offsetFinal[idx].x = OSratio*(offsetZoomIn[idx].x ) + offsetInit[idx].x  - xoffset;
-    offsetFinal[idx].y = OSratio*(offsetZoomIn[idx].y ) + offsetInit[idx].y - yoffset;
+    offsetFinal[idx].x = OSratio*(offsetZoomIn[idx].x + surfaceStart[idx].x*zoomInRatio)
+        + offsetInit[idx].x - xoffset;
+    offsetFinal[idx].y = OSratio*(offsetZoomIn[idx].y + surfaceStart[idx].y*zoomInRatio)
+        + offsetInit[idx].y - yoffset;
 }
 
 /**
@@ -212,6 +215,7 @@ __global__ void cuSubPixelOffset2Pass_kernel(ArraysView<const int2> offsetInit,
  * @param[in] offsetInit max location (adjusted to the starting location for extraction) determined from
  *   the cross-correlation before oversampling, in dimensions of pixel
  * @param[in] offsetZoomIn max location from the oversampled cross-correlation surface
+ * @param[in] surfaceStart the first pixel of the zoom-in surface kept in the oversampled one
  * @param[out] offsetFinal the combined offset value
  * @param[in] OverSampleRatioZoomin the correlation surface oversampling factor
  * @param[in] OverSampleRatioRaw the oversampling factor of reference/secondary windows before cross-correlation
@@ -225,12 +229,13 @@ __global__ void cuSubPixelOffset2Pass_kernel(ArraysView<const int2> offsetInit,
  * 2. Reference/secondary windows are then oversampled by OverSampleRatioRaw, and cross-correlated.
  * 3. The correlation surface is further oversampled by OverSampleRatioZoomin.
  *    The overall oversampling factor is OverSampleRatioZoomin*OverSampleRatioRaw.
- *    The max location in oversampled correlation surface (offsetZoomIn) / overall oversampling factor
+ *    The max location in oversampled correlation surface (offsetZoomIn), plus its first pixel
+ *    (surfaceStart*OverSampleRatioZoomin), / overall oversampling factor
  *        = subpixel offset
  *    Final offset =  pixel size offset +  subpixel offset
  */
 void cuSubPixelOffset2Pass(ArraysView<const int2> offsetInit, ArraysView<const int2> offsetZoomIn,
-    ArraysView<real2_type> offsetFinal,
+    ArraysView<const int2> surfaceStart, ArraysView<real2_type> offsetFinal,
     int OverSampleRatioZoomin, int OverSampleRatioRaw,
     int xHalfRangeInit,  int yHalfRangeInit,
     cudaStream_t stream)
@@ -241,7 +246,8 @@ void cuSubPixelOffset2Pass(ArraysView<const int2> offsetInit, ArraysView<const i
     real_type yoffset = yHalfRangeInit ;
 
     cuSubPixelOffset2Pass_kernel<<<divUp(size, NTHREADS), NTHREADS, 0, stream>>>
-        (offsetInit, offsetZoomIn, offsetFinal, OSratio, xoffset, yoffset, size);
+        (offsetInit, offsetZoomIn, surfaceStart, offsetFinal, OSratio, OverSampleRatioZoomin,
+         xoffset, yoffset, size);
     checkCudaAsyncErrors();
 
 }
@@ -290,39 +296,50 @@ static inline __device__ int2 dev_adjustOffset(
 /**
  * CUDA kernel for cuDetermineSecondaryExtractOffset: one thread per window
  */
-__global__ void cudaKernel_determineSecondaryExtractOffset(ArraysView<int2> maxLoc, ArraysView<int2> shift,
-    const size_t nImages, int xOldRange, int yOldRange, int xNewRange, int yNewRange)
+__global__ void cudaKernel_determineSecondaryExtractOffset(ArraysView<int2> maxLoc,
+    ArraysView<int2> surfaceStart, ArraysView<int2> shift, const size_t nImages,
+    int xOldRange, int yOldRange, int xNewRange, int yNewRange, int rawFactor)
 {
     int imageIndex = threadIdx.x + blockDim.x *blockIdx.x; //image index
     if (imageIndex < nImages)
     {
-        // get the starting pixel (stored back to maxloc) and shift
+        // get the starting pixel (stored back to maxloc), the first pixel of the zoom-in surface
+        // kept (1 if the peak is shifted toward the end), and the shift in the surface pixels
         int2 result = dev_adjustOffset(xOldRange, xNewRange, maxLoc[imageIndex].x);
         maxLoc[imageIndex].x = result.x;
-        shift[imageIndex].x = result.y;
+        surfaceStart[imageIndex].x = result.y > 0 ? 1 : 0;
+        shift[imageIndex].x = result.y*rawFactor - surfaceStart[imageIndex].x;
         result = dev_adjustOffset(yOldRange, yNewRange, maxLoc[imageIndex].y);
         maxLoc[imageIndex].y = result.x;
-        shift[imageIndex].y = result.y;
+        surfaceStart[imageIndex].y = result.y > 0 ? 1 : 0;
+        shift[imageIndex].y = result.y*rawFactor - surfaceStart[imageIndex].y;
     }
 }
 
 /**
  * Determine the secondary window extract offset from the max location
+ * @param[out] surfaceStart the first pixel of the zoom-in correlation surface kept in the surface
+ *     of even size: 1 (without the first pixel) if the peak is shifted toward the end, else 0
+ *     (without the last pixel), keeping the peaks at either edge of the search range
+ * @param[out] maxLocShift the shift of the peak from the center of the surface of even size, in
+ *     its pixels (oversampled by rawFactor)
  * @param[in] xOldRange,yOldRange are (half) search ranges in first step
  * @param[in] xNewRange,yNewRange are (half) search range
+ * @param[in] rawFactor the oversampling factor of the windows (of the zoom-in surface)
  *
  * After the first run of cross-correlation, with a larger search range,
  *  We now choose a smaller search range around the max location for oversampling.
  *  This procedure is used to determine the starting pixel locations for extraction.
  */
-void cuDetermineSecondaryExtractOffset(ArraysView<int2> maxLoc, ArraysView<int2> maxLocShift,
-    int xOldRange, int yOldRange, int xNewRange, int yNewRange, cudaStream_t stream)
+void cuDetermineSecondaryExtractOffset(ArraysView<int2> maxLoc, ArraysView<int2> surfaceStart,
+    ArraysView<int2> maxLocShift, int xOldRange, int yOldRange, int xNewRange, int yNewRange,
+    int rawFactor, cudaStream_t stream)
 {
     int threadsperblock=NTHREADS;
     int size = maxLoc.size();
     int blockspergrid=divUp(size, threadsperblock);
     cudaKernel_determineSecondaryExtractOffset<<<blockspergrid, threadsperblock, 0, stream>>>
-        (maxLoc, maxLocShift, size, xOldRange, yOldRange, xNewRange, yNewRange);
+        (maxLoc, surfaceStart, maxLocShift, size, xOldRange, yOldRange, xNewRange, yNewRange, rawFactor);
     checkCudaAsyncErrors();
 }
 

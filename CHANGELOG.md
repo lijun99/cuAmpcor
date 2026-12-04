@@ -82,6 +82,14 @@
 - `dense_offsets`: a raw image whose GDAL metadata (its *.vrt*, or the image itself) describe
   another layout (big-endian byte order, offsets, another data file) was read as native-order raw
   pixels; it is now an error, with a hint to give the *.vrt* as the image (read with GDAL).
+- Two-pass workflow: the correlation surface of the oversampled windows (2 `halfZoomWindowSizeRaw`
+  `rawDataOversamplingFactor` + 1 pixels) was cut to an even size without its last row and column,
+  also where the peak was moved toward the end of the surface, near the + edge of the search
+  range: a peak at the + edge was lost, and the offsets near it biased toward the center, by up to
+  1/`rawDataOversamplingFactor` pixel (e.g., 7.48 for 8, with a search range of 8), while the - edge
+  was kept. The first row and column are now dropped instead where the peak is moved toward the
+  end, which makes both edges alike (the results elsewhere are unchanged). The sinc oversampler of
+  the correlation surfaces now takes the shifts of the peaks in the pixels of the surfaces.
 - `geo_offsets`: with `--band` (other than 1), the band VRTs of a reference and a secondary of the
   same file name (in different directories) overwrote each other; they are now named by role.
 

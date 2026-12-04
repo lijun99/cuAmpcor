@@ -57,6 +57,28 @@ def test_search_edge(impl, ovs_method, edge_images, tmp_path):
     assert np.all(np.abs(err) < 0.1)
 
 
+@pytest.mark.parametrize("algorithm", [0, 2])
+@pytest.mark.parametrize("ovs_method", [0, 1])
+@pytest.mark.parametrize("shift, tol", [((8.0, 10.0), 0.2), ((7.8, 9.75), 0.1), ((7.5, 9.5), 0.1)])
+def test_two_pass_search_edges(impl, algorithm, ovs_method, shift, tol, tmp_path):
+    """
+    Two-pass peaks at or near both edges of the search range (+/- 8 down, +/- 10 across) are found
+    alike (the peaks toward the + edges were not: the last row and column of the zoom-in surfaces
+    were dropped); at the edges, about half of the peak is in the search range (biased inward)
+    """
+    medians = []
+    for sign in (1, -1):
+        true = sign * np.array(shift)
+        images = make_images(tmp_path / f"images{sign}", SHAPE, tuple(true))
+        out = run_ampcor(impl, images, SHAPE, tmp_path / f"out{sign}", workflow=0, algorithm=algorithm,
+                         corrSurfaceOverSamplingMethod=ovs_method)
+        err = out["dense_offsets"] - true
+        assert np.all(np.abs(err) < tol), (sign, np.abs(err).max(axis=(0, 1)))
+        medians.append(sign * np.median(err, axis=(0, 1)))
+    # symmetric: the errors toward the center alike at both edges
+    np.testing.assert_allclose(medians[0], medians[1], atol=0.02)
+
+
 @pytest.mark.parametrize("workflow", [0, 1])
 def test_time_domain(impl, workflow, images, tmp_path):
     """The time-domain correlation finds the known shift"""

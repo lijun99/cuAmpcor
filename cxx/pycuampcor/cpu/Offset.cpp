@@ -93,6 +93,7 @@ void cuSubPixelOffset(ArraysView<const int2> offsetInit,
  * @param[in] offsetInit max location (adjusted to the starting location for extraction) determined from
  *   the cross-correlation before oversampling, in dimensions of pixel
  * @param[in] offsetZoomIn max location from the oversampled cross-correlation surface
+ * @param[in] surfaceStart the first pixel of the zoom-in surface kept in the oversampled one
  * @param[out] offsetFinal the combined offset value
  * @param[in] OverSampleRatioZoomin the correlation surface oversampling factor
  * @param[in] OverSampleRatioRaw the oversampling factor of reference/secondary windows before cross-correlation
@@ -100,10 +101,10 @@ void cuSubPixelOffset(ArraysView<const int2> offsetInit,
  * @param[in] yHalfRangeInit the original half search range along y, to be subtracted
  *
  * Final offset =  pixel size offset (offsetInit - half search range)
- *     + subpixel offset (offsetZoomIn / overall oversampling factor)
+ *     + subpixel offset ((offsetZoomIn + surfaceStart*OverSampleRatioZoomin) / overall oversampling factor)
  */
 void cuSubPixelOffset2Pass(ArraysView<const int2> offsetInit, ArraysView<const int2> offsetZoomIn,
-    ArraysView<real2_type> offsetFinal,
+    ArraysView<const int2> surfaceStart, ArraysView<real2_type> offsetFinal,
     int OverSampleRatioZoomin, int OverSampleRatioRaw,
     int xHalfRangeInit,  int yHalfRangeInit,
     stream_t)
@@ -113,8 +114,10 @@ void cuSubPixelOffset2Pass(ArraysView<const int2> offsetInit, ArraysView<const i
     const real_type xoffset = xHalfRangeInit ;
     const real_type yoffset = yHalfRangeInit ;
     for(int idx = 0; idx < size; idx++) {
-        offsetFinal[idx].x = OSratio*(offsetZoomIn[idx].x) + offsetInit[idx].x - xoffset;
-        offsetFinal[idx].y = OSratio*(offsetZoomIn[idx].y) + offsetInit[idx].y - yoffset;
+        offsetFinal[idx].x = OSratio*(offsetZoomIn[idx].x + surfaceStart[idx].x*OverSampleRatioZoomin)
+            + offsetInit[idx].x - xoffset;
+        offsetFinal[idx].y = OSratio*(offsetZoomIn[idx].y + surfaceStart[idx].y*OverSampleRatioZoomin)
+            + offsetInit[idx].y - yoffset;
     }
 }
 
@@ -148,21 +151,29 @@ static inline int2 adjustOffset(const int oldRange, const int newRange, const in
 /**
  * Determine the secondary window extract offset from the max location
  * @param[in,out] maxLoc the max locations as input, and the extraction starting pixels as output
- * @param[out] maxLocShift the shift of the max location from the extraction center
+ * @param[out] surfaceStart the first pixel of the zoom-in correlation surface kept in the surface
+ *     of even size: 1 (without the first pixel) if the peak is shifted toward the end, else 0
+ *     (without the last pixel), keeping the peaks at either edge of the search range
+ * @param[out] peakShift the shift of the peak from the center of the surface of even size, in its
+ *     pixels (oversampled by rawFactor)
  * @param[in] xOldRange,yOldRange are (half) search ranges in first step
  * @param[in] xNewRange,yNewRange are (half) search range
+ * @param[in] rawFactor the oversampling factor of the windows (of the zoom-in surface)
  */
-void cuDetermineSecondaryExtractOffset(ArraysView<int2> maxLoc, ArraysView<int2> maxLocShift,
-    int xOldRange, int yOldRange, int xNewRange, int yNewRange, stream_t)
+void cuDetermineSecondaryExtractOffset(ArraysView<int2> maxLoc, ArraysView<int2> surfaceStart,
+    ArraysView<int2> peakShift, int xOldRange, int yOldRange, int xNewRange, int yNewRange,
+    int rawFactor, stream_t)
 {
     const int size = maxLoc.size();
     for(int imageIndex = 0; imageIndex < size; imageIndex++) {
         int2 result = adjustOffset(xOldRange, xNewRange, maxLoc[imageIndex].x);
         maxLoc[imageIndex].x = result.x;
-        maxLocShift[imageIndex].x = result.y;
+        surfaceStart[imageIndex].x = result.y > 0 ? 1 : 0;
+        peakShift[imageIndex].x = result.y*rawFactor - surfaceStart[imageIndex].x;
         result = adjustOffset(yOldRange, yNewRange, maxLoc[imageIndex].y);
         maxLoc[imageIndex].y = result.x;
-        maxLocShift[imageIndex].y = result.y;
+        surfaceStart[imageIndex].y = result.y > 0 ? 1 : 0;
+        peakShift[imageIndex].y = result.y*rawFactor - surfaceStart[imageIndex].y;
     }
 }
 

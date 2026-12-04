@@ -35,8 +35,8 @@ public:
     /// oversample the correlation surfaces
     /// @param surfaces the correlation surfaces around their peaks
     /// @param[out] oversampled the oversampled surfaces
-    /// @param shift the shift of each peak from the center of its surface (the sinc oversampler
-    ///     computes only around the peak), or empty if the peaks are at the centers
+    /// @param shift the shift of each peak from the center of its surface, in its pixels (the sinc
+    ///     oversampler computes only around the peak), or empty if the peaks are at the centers
     virtual void execute(ArraysView<const real_type> surfaces, ArraysView<real_type> oversampled,
         ArraysView<const int2_type> shift) = 0;
 };
@@ -74,37 +74,34 @@ public:
     using int2_type = typename traits::int2_type;              ///< a pair of ints (the peak shifts)
     using stream_type = typename traits::stream_type;          ///< the stream of the work
 
-    /// an oversampler by factor; the peaks are shifted by factor*rawFactor
-    SincSurfaceOverSampler(int factor, int rawFactor, stream_type stream)
-        : oversampler(factor, stream), shiftFactor(factor*rawFactor) {}
+    /// an oversampler by factor
+    SincSurfaceOverSampler(int factor, stream_type stream)
+        : oversampler(factor, stream), factor(factor) {}
 
     /// oversample the surfaces around their peaks, shifted from the centers by shift (or not, if empty)
     void execute(ArraysView<const real_type> surfaces, ArraysView<real_type> oversampled,
         ArraysView<const int2_type> shift) override
     {
         if (!shift.empty())
-            oversampler.execute(surfaces, oversampled, shift, shiftFactor);
+            oversampler.execute(surfaces, oversampled, shift, factor);
         else
-            oversampler.execute(surfaces, oversampled, traits::make_int2(0, 0), shiftFactor);
+            oversampler.execute(surfaces, oversampled, traits::make_int2(0, 0), factor);
     }
 
 private:
     OverSampler<OversamplingMethod::Sinc, real_type, traits::device> oversampler;   ///< the sinc oversampler
-    int shiftFactor;                                                               ///< the oversampling of the shifts of the peaks
+    int factor;                                                                    ///< the oversampling factor (of the shifts of the peaks)
 };
 
 /// an oversampler of count correlation surfaces of height x width around their peaks, by factor,
 /// for the arrays arrayT: FFT or sinc, by method
-/// @param rawFactor the oversampling of the windows (the sinc oversampler shifts the peaks by
-///     factor*rawFactor)
 /// @param stream the stream of the work
 template <template <typename> class arrayT>
 std::unique_ptr<SurfaceOverSampler<arrayT>> newSurfaceOverSampler(OversamplingMethod method,
-    int height, int width, int factor, int rawFactor, int count,
-    typename array_traits<arrayT>::stream_type stream)
+    int height, int width, int factor, int count, typename array_traits<arrayT>::stream_type stream)
 {
     if (method == OversamplingMethod::Sinc)
-        return std::make_unique<SincSurfaceOverSampler<arrayT>>(factor, rawFactor, stream);
+        return std::make_unique<SincSurfaceOverSampler<arrayT>>(factor, stream);
     return std::make_unique<FFTSurfaceOverSampler<arrayT>>(height, width, factor, count, stream);
 }
 

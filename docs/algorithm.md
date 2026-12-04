@@ -105,6 +105,8 @@ oversampled windows and a smaller search range.
   halfZoomWindowSizeRaw) x (windowSizeWidth + 2 halfZoomWindowSizeRaw) pixels, centered at the
   peak. If the peak, e.g., down, is at offsetInit (in [0, 2 halfSearchRangeDown]), the extraction
   starts at offsetInit + halfSearchRangeDown − halfZoomWindowSizeRaw.
+  Near the edges of the search range, the extraction is moved to stay within the secondary window,
+  and the peak is shifted from its center (by up to halfZoomWindowSizeRaw).
 
 | PyCuAmpcor | C++/CUDA | ampcor.F | Notes |
 |:---|:---|:---|:---|
@@ -142,7 +144,9 @@ from the peak instead, so that all its pixels are in the secondary window.
 
 * Cross-correlate the oversampled reference and secondary windows, and normalize, as in step 2.
 * The correlation surface is (2 halfZoomWindowSizeRaw rawDataOversamplingFactor + 1) pixels in each
-  direction; its last row and column are dropped, so that its size, corrSurfaceZoomInWindow, is even.
+  direction; its last row and column are dropped (or its first ones, where the peak is shifted
+  toward the end of the search range, so that a peak at either edge is kept), so that its size,
+  corrSurfaceZoomInWindow, is even.
   corrSurfaceZoomInWindow is therefore a multiple of 2 rawDataOversamplingFactor (e.g., 16 for 2,
   or 12 for 3); another value is rounded down to one (and to at least 2 rawDataOversamplingFactor).
 
@@ -162,9 +166,11 @@ padding zeros. PyCuAmpcor skips this resizing, which makes little difference to 
 * Find its peak, offsetZoomIn.
 * The offset is
 
-  offset = (offsetInit − halfSearchRange) + offsetZoomIn / (corrSurfaceOverSamplingFactor rawDataOversamplingFactor),
+  offset = (offsetInit − halfSearchRange) + (offsetZoomIn + zoomInStart corrSurfaceOverSamplingFactor)
+  / (corrSurfaceOverSamplingFactor rawDataOversamplingFactor),
 
-  with offsetInit the start of the extraction of step 3.
+  with offsetInit the start of the extraction of step 3, and zoomInStart 1 where the first row
+  (column) of the correlation surface was dropped in step 5, else 0.
 
 The offset does not include the gross offset, unless mergeGrossOffset is set; the gross offsets are
 written to their own output (grossOffsetImageName).

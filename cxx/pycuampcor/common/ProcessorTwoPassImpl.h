@@ -82,12 +82,15 @@ void ProcessorTwoPass<arrayT>::run(int idxDown, int idxAcross, const chunk_type 
     // ==== second pass, oversampled, around the first peak ====
 
     // the starting pixels of the secondary windows around the peaks, with a half search range of
-    // halfZoomWindowSizeRaw (e.g., 4 pixels) instead of halfSearchRange*Raw
-    cuDetermineSecondaryExtractOffset(offsetInit, maxLocShift,
+    // halfZoomWindowSizeRaw (e.g., 4 pixels) instead of halfSearchRange*Raw; the first pixel of
+    // the zoom-in surfaces kept in the surfaces of even size, and the shifts of the peaks from their
+    // centers (in the oversampled pixels of the surfaces)
+    cuDetermineSecondaryExtractOffset(offsetInit, zoomInStart, maxLocShift,
         param.halfSearchRangeDownRaw, param.halfSearchRangeAcrossRaw,   // old range
         param.halfZoomWindowSizeRaw, param.halfZoomWindowSizeRaw,       // new range
-        stream);
+        param.rawDataOversamplingFactor, stream);
     dump(offsetInit, "i_offsetInitAdjusted");
+    dump(zoomInStart, "i_zoomInStart");
     dump(maxLocShift, "i_maxLocShift");
 
     if (coherent()) {
@@ -135,8 +138,10 @@ void ProcessorTwoPass<arrayT>::run(int idxDown, int idxAcross, const chunk_type 
             correlatorOverSampled.get(), corrNormalizerOverSampled.get(), "r_corrBatchZoomIn");
     }
 
-    // without the last row and column, of even size, oversampled again around the peak
-    cuArraysCopyExtract(r_corrBatchZoomIn, r_corrBatchZoomInAdjust, traits::make_int2(0, 0), stream);
+    // of even size, without the last row and column, or the first ones if the peak is shifted
+    // toward the end (keeping a peak at the end of the search range), oversampled again around
+    // the peak
+    cuArraysCopyExtract(r_corrBatchZoomIn, r_corrBatchZoomInAdjust, zoomInStart, stream);
     dump(r_corrBatchZoomInAdjust, "r_corrBatchZoomInAdjust");
     oversampleSurface(r_corrBatchZoomInAdjust, r_corrBatchZoomInOverSampled, maxLocShift);
 
@@ -146,8 +151,8 @@ void ProcessorTwoPass<arrayT>::run(int idxDown, int idxAcross, const chunk_type 
     dump(corrMaxValue, "r_maxvalZoomInOversampled");
 
     // the offsets: the pixel peak (relative to the half search range) plus the sub-pixel peak,
-    // (Init - HalfSearchRange) + ZoomIn/(2*ovs)
-    cuSubPixelOffset2Pass(offsetInit, offsetZoomIn, offsetFinal,
+    // (Init - HalfSearchRange) + (ZoomIn + ZoomInStart*covs)/(covs*ovs)
+    cuSubPixelOffset2Pass(offsetInit, offsetZoomIn, zoomInStart, offsetFinal,
         param.corrSurfaceOverSamplingFactor, param.rawDataOversamplingFactor,
         param.halfSearchRangeDownRaw, param.halfSearchRangeAcrossRaw, stream);
 
@@ -187,6 +192,7 @@ ProcessorTwoPass<arrayT>::ProcessorTwoPass(const Parameter &param_,
 
     // second pass
     allocateArrays(c_secondaryBatchZoomIn, param.searchWindowSizeHeightRawZoomIn, param.searchWindowSizeWidthRawZoomIn);
+    allocateValues(zoomInStart);
     allocateValues(maxLocShift);
     allocateArrays(c_referenceBatchOverSampled, param.windowSizeHeight, param.windowSizeWidth);
     allocateArrays(c_secondaryBatchOverSampled, param.searchWindowSizeHeight, param.searchWindowSizeWidth);

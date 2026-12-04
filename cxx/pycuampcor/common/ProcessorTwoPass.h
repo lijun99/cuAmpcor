@@ -97,7 +97,8 @@ private:
 
     // second pass: the oversampled windows (the secondary ones around the first peak)
     array_type<window_type> c_secondaryBatchZoomIn;                         ///< the secondary windows around the peak
-    array_type<int2_type> maxLocShift;                                      ///< the shift of the peak from the center of the extracted windows
+    array_type<int2_type> zoomInStart;                                      ///< the first row and column of the zoom-in surfaces kept in the surfaces of even size (0 or 1)
+    array_type<int2_type> maxLocShift;                                      ///< the shift of the peak from the center of the zoom-in surface of even size, in its pixels
     array_type<window_type> c_referenceBatchOverSampled;                    ///< the oversampled reference windows
     array_type<window_type> c_secondaryBatchOverSampled;                    ///< the oversampled secondary windows
     array_type<real_type> r_referenceBatchOverSampled;                      ///< their amplitudes

@@ -201,7 +201,7 @@ template <template <typename> class arrayT>
 void Processor<arrayT>::createSurfaceOversampler(int height, int width)
 {
     surfaceOverSampler = newSurfaceOverSampler<arrayT>(param.corrSurfaceOverSamplingMethod,
-        height, width, param.corrSurfaceOverSamplingFactor, param.rawDataOversamplingFactor,
+        height, width, param.corrSurfaceOverSamplingFactor,
         param.windowsDownInChunk*param.windowsAcrossInChunk, stream);
 }
 
