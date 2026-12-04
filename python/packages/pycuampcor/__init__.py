@@ -26,6 +26,8 @@ set_log_level("warning") for the warnings only.
 """
 
 import operator
+import os
+import sys
 
 from ._version import __version__
 from .options import (Algorithm, DataType, DerampAxis, DerampMethod, LogLevel,
@@ -74,22 +76,8 @@ def gpu_available(device_id=0):
         return False
 
 
-def create(use_gpu=None, **params):
-    """
-    Create an ampcor object of the CUDA (PyCuAmpcor) or the CPU (PyCPUAmpcor) implementation
-
-    use_gpu: True for the CUDA implementation (a ValueError if it is not built or the GPU deviceID
-        is not available), False for the CPU implementation, or None (default) for the CUDA
-        implementation if available with the GPU deviceID, else the CPU implementation
-        (the convention of the isce3 option gpu_enabled)
-    params: the parameters, as keyword arguments named as the properties (e.g., deviceID=0,
-        windowSizeHeight=64, nThreads=8), with the gross offsets grossOffsetDown and
-        grossOffsetAcross, as for the constructors: the object is then set up to run; the
-        parameters of the other implementation (e.g., nStreams for the CPU) are ignored by it
-
-    Returns the PyCuAmpcor or PyCPUAmpcor object
-    """
-    device_id = operator.index(params.get("deviceID", 0))
+def _ampcor_class(use_gpu, device_id):
+    """The class of the implementation chosen by use_gpu (see create)"""
     if use_gpu is None:
         use_gpu = gpu_available(device_id)
     elif _to_flag(use_gpu):
@@ -97,8 +85,154 @@ def create(use_gpu=None, **params):
             raise ValueError("use_gpu: pycuampcor is built without CUDA support")
         if not gpu_available(device_id):
             raise ValueError(f"use_gpu: the GPU deviceID {device_id} is not available")
-    cls = PyCuAmpcor if use_gpu else PyCPUAmpcor
-    return cls(**params)
+    return PyCuAmpcor if use_gpu else PyCPUAmpcor
+
+
+def _constant(value):
+    """The integer value of a constant gross offset, or None if varying (a sequence)"""
+    try:
+        return operator.index(value)
+    except TypeError:
+        return None
+
+
+def _image_parameters(cls, params):
+    """
+    The parameters with the missing image sizes and pixel types read from the images named
+    (image_info): the sizes must be read if not given; the type is read if not given and
+    readable, else the default (complex64)
+    """
+    params = dict(params)
+    defaults = cls()
+    for role in ("reference", "secondary"):
+        keys = {k: f"{role}Image{k}" for k in ("Height", "Width", "DataType")}
+        missing = [k for k, key in keys.items() if key not in params]
+        name = params.get(f"{role}ImageName")
+        if not missing or not name:
+            continue
+        reader = params.get(f"{role}ImageReader", getattr(defaults, f"{role}ImageReader"))
+        try:
+            height, width, data_type = image_info(name, reader)
+        except RuntimeError:
+            if missing == ["DataType"]:
+                continue  # the sizes given: the default type
+            raise
+        info = dict(Height=height, Width=width, DataType=data_type)
+        for k in missing:
+            params[keys[k]] = info[k]
+    return params
+
+
+def _grid_parameters(cls, params, margin):
+    """
+    The parameters with the missing start pixels and numbers of windows computed by window_grid
+    (the margin raised by a constant gross offset), if the size of the reference image is known
+    """
+    keys = (("referenceStartPixelDownStatic", "referenceStartPixelAcrossStatic"),
+            ("numberWindowDown", "numberWindowAcross"))
+    if (all(key in params for pair in keys for key in pair)
+            or not all(key in params for key in ("referenceImageHeight", "referenceImageWidth"))):
+        return params
+    defaults = cls()
+    value = lambda key: params.get(key, getattr(defaults, key))
+    gross = [_constant(params.get(key, 0)) for key in ("grossOffsetDown", "grossOffsetAcross")]
+    grid = window_grid(
+        value("referenceImageHeight"), value("referenceImageWidth"),
+        (value("windowSizeHeight"), value("windowSizeWidth")),
+        (value("halfSearchRangeDown"), value("halfSearchRangeAcross")),
+        (value("skipSampleDown"), value("skipSampleAcross")), margin=margin,
+        start=tuple(params.get(key) for key in keys[0]),
+        number=tuple(params.get(key) for key in keys[1]),
+        gross=tuple(g or 0 for g in gross))
+    return dict(params, **grid)
+
+
+def create(use_gpu=None, margin=0, output_headers=False, **params):
+    """
+    Create an ampcor object of the CUDA (PyCuAmpcor) or the CPU (PyCPUAmpcor) implementation, set
+    up to run
+
+    use_gpu: True for the CUDA implementation (a ValueError if it is not built or the GPU deviceID
+        is not available), False for the CPU implementation, or None (default) for the CUDA
+        implementation if available with the GPU deviceID, else the CPU implementation
+        (the convention of the isce3 option gpu_enabled)
+    margin: the pixels left at the edges of the reference image besides the search range, for
+        the grid of the windows if not given (see below; default 0)
+    output_headers: whether to write the ENVI headers of the outputs (write_headers), for GDAL
+    params: the parameters, as keyword arguments named as the properties (e.g., deviceID=0,
+        windowSizeHeight=64, nThreads=8), with the gross offsets grossOffsetDown and
+        grossOffsetAcross, as for the constructors; the parameters of the other implementation
+        (e.g., nStreams for the CPU) are ignored by it
+
+    Missing parameters are computed:
+    - the sizes of the images named (e.g., referenceImageHeight, referenceImageWidth), and their
+      pixel types (referenceImageDataType) if readable, from the images (image_info): HDF5
+      datasets, GDAL rasters, or raw files with GDAL metadata;
+    - the grid of the windows (referenceStartPixelDownStatic, referenceStartPixelAcrossStatic,
+      numberWindowDown, numberWindowAcross), each not given, by window_grid if the size of the
+      reference image is known: after the margin and the search range, the margin raised to the
+      largest constant gross offset.
+
+    Returns the PyCuAmpcor or PyCPUAmpcor object
+    """
+    cls = _ampcor_class(use_gpu, operator.index(params.get("deviceID", 0)))
+    params = _grid_parameters(cls, _image_parameters(cls, params), margin)
+    ampcor = cls(**params)
+    if output_headers:
+        write_headers(ampcor)
+    return ampcor
+
+
+# the outputs: the parameter of the file name, and the names of the bands
+OUTPUTS = {"offsetImageName": ("down", "across"), "grossOffsetImageName": ("down", "across"),
+           "snrImageName": ("snr",), "covImageName": ("down variance", "across variance", "covariance"),
+           "peakValueImageName": ("correlation peak",)}
+
+
+def write_raw_header(fname, width, length, bands, double=False, band_names=None, vrt=False):
+    """
+    Write the ENVI header (fname.hdr), and optionally a VRT (fname.vrt), of a raw band-interleaved
+    by pixel (BIP) image of float32 (or float64 if double) in the native byte order, for GDAL
+
+    fname: the raw file
+    width, length, bands: the numbers of columns, lines and bands
+    band_names: the names of the bands (optional)
+    """
+    size = 8 if double else 4
+    little = sys.byteorder == "little"
+    names = f"band names = {{{', '.join(band_names)}}}\n" if band_names else ""
+    with open(fname + ".hdr", "w") as f:
+        f.write("ENVI\n"
+                "description = {pycuampcor offsets}\n"
+                f"samples = {width}\nlines = {length}\nbands = {bands}\n"
+                "header offset = 0\nfile type = ENVI Standard\n"
+                f"data type = {5 if double else 4}\ninterleave = bip\n"
+                f"byte order = {0 if little else 1}\n{names}")
+    if not vrt:
+        return
+    vrt_bands = "".join(
+        f'  <VRTRasterBand dataType="{"Float64" if double else "Float32"}" band="{b + 1}" subClass="VRTRawRasterBand">\n'
+        f"    <SourceFilename relativeToVRT=\"1\">{os.path.basename(fname)}</SourceFilename>\n"
+        f"    <ByteOrder>{'LSB' if little else 'MSB'}</ByteOrder>\n"
+        f"    <ImageOffset>{b * size}</ImageOffset>\n"
+        f"    <PixelOffset>{bands * size}</PixelOffset>\n"
+        f"    <LineOffset>{bands * size * width}</LineOffset>\n"
+        f"  </VRTRasterBand>\n" for b in range(bands))
+    with open(fname + ".vrt", "w") as f:
+        f.write(f'<VRTDataset rasterXSize="{width}" rasterYSize="{length}">\n{vrt_bands}</VRTDataset>\n')
+
+
+def write_headers(ampcor, vrt=False):
+    """
+    Write the ENVI headers (and optionally VRTs) of the outputs of an ampcor object (its numbers of
+    windows, its precision), so that GDAL reads them; the outputs not named are skipped. The
+    headers may be written before the run.
+    """
+    for key, band_names in OUTPUTS.items():
+        fname = getattr(ampcor, key)
+        if fname:
+            write_raw_header(fname, ampcor.numberWindowAcross, ampcor.numberWindowDown,
+                             len(band_names), ampcor.isDoublePrecision(), band_names, vrt)
 
 
 def window_grid(height, width, window, search, skip, margin=0, start=(None, None),

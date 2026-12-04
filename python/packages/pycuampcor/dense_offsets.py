@@ -361,23 +361,7 @@ def write_header(fname, width, length, bands, double):
         img.setAccessMode('read')
         img.renderHdr()
         return
-    size = 8 if double else 4
-    with open(fname + '.hdr', 'w') as f:
-        f.write('ENVI\n'
-                'description = {pycuampcor offsets}\n'
-                f'samples = {width}\nlines = {length}\nbands = {bands}\n'
-                'header offset = 0\nfile type = ENVI Standard\n'
-                f'data type = {5 if double else 4}\ninterleave = bip\nbyte order = 0\n')
-    vrt_bands = ''.join(
-        f'  <VRTRasterBand dataType="{"Float64" if double else "Float32"}" band="{b + 1}" subClass="VRTRawRasterBand">\n'
-        f'    <SourceFilename relativeToVRT="1">{os.path.basename(fname)}</SourceFilename>\n'
-        f'    <ByteOrder>LSB</ByteOrder>\n'
-        f'    <ImageOffset>{b * size}</ImageOffset>\n'
-        f'    <PixelOffset>{bands * size}</PixelOffset>\n'
-        f'    <LineOffset>{bands * size * width}</LineOffset>\n'
-        f'  </VRTRasterBand>\n' for b in range(bands))
-    with open(fname + '.vrt', 'w') as f:
-        f.write(f'<VRTDataset rasterXSize="{width}" rasterYSize="{length}">\n{vrt_bands}</VRTDataset>\n')
+    pycuampcor.write_raw_header(fname, width, length, bands, double, vrt=True)
 
 
 def estimate_offset_field(reference, secondary, inps):

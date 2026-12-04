@@ -2,11 +2,13 @@
 Tests for the python interface: parameters, gross offsets, image types and errors
 """
 
+import os
+
 import numpy as np
 import pytest
 
 import pycuampcor
-from conftest import (IMPLS, configure_ampcor, make_images, needs_gpu, new_ampcor,
+from conftest import (IMPLS, ampcor_params, configure_ampcor, make_images, needs_gpu, new_ampcor,
                       read_outputs, run_ampcor)
 
 N = 384
@@ -162,10 +164,14 @@ def test_create(tmp_path):
     # the parameters set the object up as the constructors; those of the other implementation
     # (here nStreams and deviceID for the CPU) are accepted
     ampcor = pycuampcor.create(use_gpu=False, referenceImageName=tmp_path / "ref.slc",
+                               referenceImageHeight=1000, referenceImageWidth=1000,
                                windowSizeHeight=48, nThreads=2, nStreams=3, deviceID=1)
     assert ampcor.windowSizeHeight == 48 and ampcor.nThreads == 2
     with pytest.raises(RuntimeError, match="smaller than the image size|No such file|open"):
         ampcor.runAmpcor()
+    # the size of a raw image without metadata must be given
+    with pytest.raises(RuntimeError, match="No size for the raw image"):
+        pycuampcor.create(use_gpu=False, referenceImageName=tmp_path / "ref.slc")
     with pytest.raises(TypeError, match="windowSize"):
         pycuampcor.create(use_gpu=False, windowSize=32)
 
@@ -194,6 +200,69 @@ def test_window_grid():
     assert pycuampcor.window_grid(1000, 68, (64, 32), (20, 10), (32, 16))["numberWindowAcross"] == 1
     with pytest.raises(ValueError, match="number of windows down is not positive"):
         pycuampcor.window_grid(1000, 800, (64, 32), (20, 10), (32, 16), number=(0, None))
+
+
+def test_create_grid(impl, images, tmp_path):
+    """create: the grid of the windows not given computed by window_grid, with the margin raised
+    by a constant gross offset; the outputs those of the grid given"""
+    p = ampcor_params(images, SHAPE, tmp_path / "given")
+    grid_keys = ("referenceStartPixelDownStatic", "referenceStartPixelAcrossStatic",
+                 "numberWindowDown", "numberWindowAcross")
+    expected = pycuampcor.window_grid(N, N, (p["windowSizeHeight"], p["windowSizeWidth"]),
+                                      (p["halfSearchRangeDown"], p["halfSearchRangeAcross"]),
+                                      (p["skipSampleDown"], p["skipSampleAcross"]), margin=3)
+    given = pycuampcor.create(use_gpu=impl == "gpu", **dict(p, **expected))
+    computed = pycuampcor.create(use_gpu=impl == "gpu", margin=3,
+                                 **{k: v for k, v in dict(p, **ampcor_params(
+                                     images, SHAPE, tmp_path / "computed")).items()
+                                    if k not in grid_keys})
+    assert {k: getattr(computed, k) for k in grid_keys} == expected
+    given.runAmpcor()
+    computed.runAmpcor()
+    n = (expected["numberWindowDown"], expected["numberWindowAcross"])
+    for name, value in read_outputs(tmp_path / "given", n).items():
+        np.testing.assert_array_equal(read_outputs(tmp_path / "computed", n)[name], value)
+    # a number given, the other computed; the margin raised by the gross offset
+    p = {k: v for k, v in p.items() if k not in grid_keys}
+    ampcor = pycuampcor.create(use_gpu=False, numberWindowDown=2, grossOffsetDown=-7,
+                               grossOffsetAcross=2, **p)
+    assert ampcor.numberWindowDown == 2
+    assert ampcor.referenceStartPixelDownStatic == 7 + p["halfSearchRangeDown"]
+    assert ampcor.numberWindowAcross == pycuampcor.window_grid(
+        N, N, (p["windowSizeHeight"], p["windowSizeWidth"]),
+        (p["halfSearchRangeDown"], p["halfSearchRangeAcross"]),
+        (p["skipSampleDown"], p["skipSampleAcross"]), margin=7)["numberWindowAcross"]
+
+
+@pytest.mark.skipif(not pycuampcor.has_gdal, reason="pycuampcor is built without GDAL")
+def test_create_image_info_and_headers(impl, images, tmp_path):
+    """create: the image sizes from their metadata (.vrt of raw files); the ENVI headers of the
+    outputs, read by GDAL as the raw outputs"""
+    gdal = pytest.importorskip("osgeo.gdal")
+    gdal.UseExceptions()
+    for fname in images:
+        with open(fname + ".vrt", "w") as f:
+            f.write(f'<VRTDataset rasterXSize="{N}" rasterYSize="{N}">\n'
+                    '  <VRTRasterBand dataType="CFloat32" band="1" subClass="VRTRawRasterBand">\n'
+                    f'    <SourceFilename relativeToVRT="1">{os.path.basename(fname)}</SourceFilename>\n'
+                    f'    <ImageOffset>0</ImageOffset><PixelOffset>8</PixelOffset><LineOffset>{8 * N}</LineOffset>\n'
+                    '  </VRTRasterBand>\n</VRTDataset>\n')
+    try:
+        p = {k: v for k, v in ampcor_params(images, SHAPE, tmp_path).items()
+             if not k.startswith(("referenceImageHeight", "referenceImageWidth",
+                                  "secondaryImageHeight", "secondaryImageWidth"))}
+        ampcor = pycuampcor.create(use_gpu=impl == "gpu", output_headers=True, **p)
+    finally:
+        for fname in images:
+            os.remove(fname + ".vrt")
+    assert (ampcor.referenceImageHeight, ampcor.secondaryImageWidth) == SHAPE
+    ampcor.runAmpcor()
+    n = (ampcor.numberWindowDown, ampcor.numberWindowAcross)
+    for name, value in read_outputs(tmp_path, n, ampcor.isDoublePrecision()).items():
+        ds = gdal.Open(str(tmp_path / name))
+        assert (ds.RasterYSize, ds.RasterXSize, ds.RasterCount) == value.shape
+        np.testing.assert_array_equal(ds.ReadAsArray().reshape(value.shape[2], *n).transpose(1, 2, 0)
+                                      if ds.RasterCount > 1 else ds.ReadAsArray()[..., None], value)
 
 
 def test_window_grid_gross_offset():
