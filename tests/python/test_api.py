@@ -302,6 +302,12 @@ def test_setup_errors(impl, images):
     ampcor = new_ampcor(impl)
     with pytest.raises(ValueError, match="workflow"):
         ampcor.workflow = 3
+    # the two-pass workflow searches one pixel each way at least
+    ampcor = new_ampcor(impl)
+    ampcor.workflow = "two_pass"
+    ampcor.halfSearchRangeDown = 0
+    with pytest.raises(ValueError, match="two-pass"):
+        ampcor.setupParams()
 
 
 # option -> (member, integer value, accepted names)

@@ -74,6 +74,13 @@ void Parameter::setupParameters(int defaultWindowsDownInChunk, int defaultWindow
  */
 void Parameter::_setupParameters_TwoPass()
 {
+    // the second pass searches at least one raw pixel each way around the first peak, within the
+    // windows loaded for the first pass: at least that search range is needed
+    if (halfSearchRangeDownRaw < 1 || halfSearchRangeAcrossRaw < 1)
+        throw std::invalid_argument("The two-pass workflow needs half search ranges of at least 1 pixel ("
+            + std::to_string(halfSearchRangeDownRaw) + ", " + std::to_string(halfSearchRangeAcrossRaw)
+            + "); use the one-pass workflow for a search in one direction only");
+
     // Size to extract the raw correlation surface for snr/cov
     corrRawZoomInHeight = std::min(corrStatWindowSize, 2*halfSearchRangeDownRaw+1);
     corrRawZoomInWidth = std::min(corrStatWindowSize, 2*halfSearchRangeAcrossRaw+1);

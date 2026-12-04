@@ -146,6 +146,29 @@ TEST(ParameterTest, SetupChecks)
     EXPECT_THROW(setupParameters(empty), std::invalid_argument);
 }
 
+TEST(ParameterTest, TwoPassSearchRangeAtLeastOne)
+{
+    // the second pass searches one raw pixel each way at least, within the first-pass windows
+    for (const auto &[down, across] : {std::pair{0, 10}, std::pair{20, 0}, std::pair{-1, 10}}) {
+        Parameter p;
+        setWindows(p);
+        p.workflow = Workflow::TwoPass;
+        p.halfSearchRangeDownRaw = down;
+        p.halfSearchRangeAcrossRaw = across;
+        EXPECT_THROW(setupParameters(p), std::invalid_argument) << down << ", " << across;
+        // the one-pass workflow extends the search range by its margin
+        p.workflow = Workflow::OnePass;
+        if (down >= 0)
+            EXPECT_NO_THROW(setupParameters(p)) << down << ", " << across;
+    }
+    Parameter p;
+    setWindows(p);
+    p.workflow = Workflow::TwoPass;
+    p.halfSearchRangeDownRaw = 1;
+    p.halfSearchRangeAcrossRaw = 1;
+    EXPECT_NO_THROW(setupParameters(p));
+}
+
 // automatic numbers of windows in a chunk (0), limited by the numbers of windows
 TEST(ParameterTest, AutoChunkSize)
 {
