@@ -302,6 +302,15 @@ def test_setup_errors(impl, images):
     ampcor = new_ampcor(impl)
     with pytest.raises(ValueError, match="workflow"):
         ampcor.workflow = 3
+    # each input within its range (two negative numbers of windows have a positive product)
+    for name, value in (("numberWindowDown", -2), ("nStreams", 0), ("mmapSize", -1),
+                        ("rawDataOversamplingFactor", 0)):
+        ampcor = new_ampcor(impl)
+        if name == "numberWindowDown":
+            ampcor.numberWindowAcross = -3
+        setattr(ampcor, name, value)
+        with pytest.raises(ValueError, match=name):
+            ampcor.setupParams()
     # the two-pass workflow searches one pixel each way at least
     ampcor = new_ampcor(impl)
     ampcor.workflow = "two_pass"

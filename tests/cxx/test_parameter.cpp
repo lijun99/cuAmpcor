@@ -173,6 +173,23 @@ TEST(ParameterTest, SetupChecks)
     setWindows(empty);
     empty.numberWindowDown = 0;
     EXPECT_THROW(setupParameters(empty), std::invalid_argument);
+    // each input within its range (two negative numbers of windows have a positive product)
+    const auto invalid = [](auto set) {
+        Parameter q;
+        setWindows(q);
+        set(q);
+        EXPECT_THROW(setupParameters(q), std::invalid_argument);
+    };
+    invalid([](Parameter &q) { q.numberWindowDown = -2; q.numberWindowAcross = -3; });
+    invalid([](Parameter &q) { q.windowSizeWidthRaw = 0; });
+    invalid([](Parameter &q) { q.halfSearchRangeDownRaw = -1; q.workflow = Workflow::OnePass; });
+    invalid([](Parameter &q) { q.skipSampleAcrossRaw = 0; });
+    invalid([](Parameter &q) { q.rawDataOversamplingFactor = 0; });
+    invalid([](Parameter &q) { q.corrSurfaceOverSamplingFactor = 0; });
+    invalid([](Parameter &q) { q.corrStatWindowSize = 0; });
+    invalid([](Parameter &q) { q.nStreams = 0; });
+    invalid([](Parameter &q) { q.nThreads = -1; });
+    invalid([](Parameter &q) { q.mmapSizeInGB = -1; });
 }
 
 TEST(ParameterTest, TwoPassSearchRangeAtLeastOne)

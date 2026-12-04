@@ -8,6 +8,9 @@
 #include "debug.h"
 #include "logging.h"
 
+#include <stdexcept>
+#include <string>
+
 namespace pycuampcor {
 
 /**
@@ -18,6 +21,27 @@ namespace pycuampcor {
  */
 void Parameter::setupParameters(int defaultWindowsDownInChunk, int defaultWindowsAcrossInChunk)
 {
+    // the inputs within their valid ranges
+    const auto atLeast = [](const char *name, int value, int minimum) {
+        if (value < minimum)
+            throw std::invalid_argument(std::string("Incorrect ") + name + " " + std::to_string(value)
+                + ": at least " + std::to_string(minimum));
+    };
+    atLeast("numberWindowDown", numberWindowDown, 1);
+    atLeast("numberWindowAcross", numberWindowAcross, 1);
+    atLeast("windowSizeHeight", windowSizeHeightRaw, 1);
+    atLeast("windowSizeWidth", windowSizeWidthRaw, 1);
+    atLeast("halfSearchRangeDown", halfSearchRangeDownRaw, 0);
+    atLeast("halfSearchRangeAcross", halfSearchRangeAcrossRaw, 0);
+    atLeast("skipSampleDown", skipSampleDownRaw, 1);
+    atLeast("skipSampleAcross", skipSampleAcrossRaw, 1);
+    atLeast("rawDataOversamplingFactor", rawDataOversamplingFactor, 1);
+    atLeast("corrSurfaceOverSamplingFactor", corrSurfaceOverSamplingFactor, 1);
+    atLeast("corrStatWindowSize", corrStatWindowSize, 1);
+    atLeast("nStreams", nStreams, 1);
+    atLeast("nThreads", nThreads, 0);
+    atLeast("mmapSize", mmapSizeInGB, 0);
+
     // the coherence correlates the complex windows (deramped by the ramps of the reference
     // windows), in the two-pass workflow
     if (algorithm == Algorithm::Coherence) {
@@ -45,10 +69,6 @@ void Parameter::setupParameters(int defaultWindowsDownInChunk, int defaultWindow
 
     // common parameter settings
     numberWindows = numberWindowDown*numberWindowAcross;
-    if(numberWindows <=0) {
-        throw std::invalid_argument("Incorrect number of windows! ("
-            + std::to_string(numberWindowDown) + ", " + std::to_string(numberWindowAcross) + ")");
-    }
 
     // automatic (0 or negative) numbers of windows in a chunk: the backend default,
     // limited by the numbers of windows
