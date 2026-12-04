@@ -53,6 +53,37 @@
   zeros at its edges, moving the sub-pixel peak by one oversampling step in some windows. `zoomWindowSize` is now rounded down to a multiple of 2
   `rawDataOversamplingFactor`, at least that, with a warning (unchanged for multiples, e.g., the
   defaults, 16 and 2).
+- Two-pass workflow: a half search range of 0 (down or across) left the second pass no room
+  around the first peak, within the windows loaded for the first pass; it is now an error (half
+  search ranges of at least 1 pixel), the one-pass workflow searching in one direction only.
+- One-pass workflow: a `zoomWindowSize` smaller than 2 `rawDataOversamplingFactor` (e.g., 2 with
+  a factor of 2) put the sub-pixel peak search, one raw pixel each way around the peak, outside
+  the oversampled zoom-in surface. It is now raised to 2 `rawDataOversamplingFactor`, with a
+  warning.
+- `setupParams()` checks each parameter within its range (`ValueError`): at least 1 for the
+  numbers of windows, the window sizes, the skips, the oversampling factors, `corrStatWindowSize`
+  and `nStreams`; at least 0 for the half search ranges, `nThreads` and `mmapSize`. Other values
+  crashed or ran with wrong results.
+- The sinc oversampler of the correlation surfaces wrapped the indices only once around surfaces
+  smaller than its kernel (e.g., 2 x 2 or 3 x 3), reading outside the surface; they now wrap within
+  the surface as many times as needed.
+- The normalization of the correlation surfaces divided by the standard deviation of the
+  secondary patch even when it was zero but for rounding (zero-filled or constant areas, e.g.,
+  outside the swath), giving false peaks of rounding noise with a high SNR. The normalized
+  correlation is now 0 where the variance of the patch is below a floor relative to the energy of
+  the secondary window ((10^4 epsilon)^2 times, epsilon of the precision), in all the correlators
+  (frequency and time domain, coherence) on the CPU and CUDA.
+- Arrays of more than 2^31-1 elements (the elements are indexed with `int`), e.g., from too many
+  windows in a chunk, overflowed the indices; they are now an error, with a hint to use fewer
+  windows in a chunk.
+- HDF5 datasets whose partial edge chunks are stored unfiltered
+  (`H5D_CHUNK_DONT_FILTER_PARTIAL_CHUNKS`) failed to decompress when their chunks were decoded
+  directly; they are now read with the HDF5 library.
+- `dense_offsets`: a raw image whose GDAL metadata (its *.vrt*, or the image itself) describe
+  another layout (big-endian byte order, offsets, another data file) was read as native-order raw
+  pixels; it is now an error, with a hint to give the *.vrt* as the image (read with GDAL).
+- `geo_offsets`: with `--band` (other than 1), the band VRTs of a reference and a secondary of the
+  same file name (in different directories) overwrote each other; they are now named by role.
 
 ## 2.3.0 (2026-10-21)
 
