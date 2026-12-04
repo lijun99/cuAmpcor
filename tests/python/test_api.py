@@ -196,6 +196,64 @@ def test_window_grid():
         pycuampcor.window_grid(1000, 800, (64, 32), (20, 10), (32, 16), number=(0, None))
 
 
+def test_window_grid_gross_offset():
+    """window_grid: the margin raised to the largest constant gross offset, in both directions"""
+    args = (1000, 800, (64, 32), (20, 10), (32, 16))
+    assert (pycuampcor.window_grid(*args, margin=5, gross=(-12, 3))
+            == pycuampcor.window_grid(*args, margin=12))
+    assert pycuampcor.window_grid(*args, margin=30, gross=(-12, 3)) == pycuampcor.window_grid(*args, margin=30)
+
+
+def isce3_layer_grid(length, width, layers, skip, margin, gross, start):
+    """
+    The grid of each layer of the isce3 offsets product (offsets_product.get_offsets_shape and
+    get_start_pixels, isce3 PR 413), for comparison; its numbers of windows are counted from the
+    default start pixel, also when the start pixel is given
+    """
+    margin = max(margin, abs(gross[0]), abs(gross[1]))
+    az_search = min(l["half_search_azimuth"] for l in layers)
+    rg_search = min(l["half_search_range"] for l in layers)
+    az_chip = min(l["window_azimuth"] for l in layers)
+    rg_chip = min(l["window_range"] for l in layers)
+    off_length = (length - (2 * margin + 2 * az_search + az_chip)) // skip[0]
+    off_width = (width - (2 * margin + 2 * rg_search + rg_chip)) // skip[1]
+    grids = []
+    for l in layers:
+        az_start = margin + az_search if start[0] is None else start[0]
+        rg_start = margin + rg_search if start[1] is None else start[1]
+        grids.append(dict(referenceStartPixelDownStatic=az_start + az_chip // 2 - l["window_azimuth"] // 2,
+                          referenceStartPixelAcrossStatic=rg_start + rg_chip // 2 - l["window_range"] // 2,
+                          numberWindowDown=off_length, numberWindowAcross=off_width))
+    return grids
+
+
+@pytest.mark.parametrize("start", [(None, None), (100, 40)])
+@pytest.mark.parametrize("gross", [(0, 0), (-25, 7)])
+def test_layer_grid(start, gross):
+    """layer_grid: the grid of the isce3 offsets product (the smallest window and search range,
+    the windows of each layer centered on it)"""
+    layers = [dict(window_azimuth=64, window_range=64, half_search_azimuth=20, half_search_range=20),
+              dict(window_azimuth=97, window_range=128, half_search_azimuth=40, half_search_range=16),
+              dict(window_azimuth=32, window_range=48, half_search_azimuth=30, half_search_range=48)]
+    grids = pycuampcor.layer_grid(
+        3000, 2000, [(l["window_azimuth"], l["window_range"]) for l in layers],
+        [(l["half_search_azimuth"], l["half_search_range"]) for l in layers], (32, 24),
+        margin=10, start=start, gross=gross)
+    expected = isce3_layer_grid(3000, 2000, layers, (32, 24), 10, gross, start)
+    if start[0] is not None:
+        # the windows counted from the start pixel given (isce3 counts them from the default one)
+        margin = max(10, *map(abs, gross))
+        for e in expected:
+            e["numberWindowDown"] = (3000 - margin - 20 - start[0] - 32) // 32
+            e["numberWindowAcross"] = (2000 - margin - 16 - start[1] - 48) // 24
+    assert grids == expected
+    # one layer: the grid of window_grid
+    assert pycuampcor.layer_grid(1000, 800, [(64, 32)], [(20, 10)], (32, 16)) == \
+        [pycuampcor.window_grid(1000, 800, (64, 32), (20, 10), (32, 16))]
+    with pytest.raises(ValueError, match="each layer"):
+        pycuampcor.layer_grid(1000, 800, [(64, 32)], [], (32, 16))
+
+
 def test_constructor_parameters(impl, images, tmp_path):
     """The keyword constructor sets the parameters and sets up the object to run"""
     cls = pycuampcor.PyCuAmpcor if impl == "gpu" else pycuampcor.PyCPUAmpcor

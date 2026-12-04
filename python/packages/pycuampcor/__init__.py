@@ -9,7 +9,8 @@ or setVaryingGrossOffset(), or given to the constructor as keyword arguments, e.
 PyCPUAmpcor(windowSizeHeight=64, ..., grossOffsetDown=0, grossOffsetAcross=0),
 which sets the object up to run. create(use_gpu=None, **params) chooses the implementation:
 the CUDA one if available (or use_gpu=True), else the CPU one. window_grid(...) computes the
-grid of the windows in an image (the first pixel and the number of windows, as in ISCE2 and isce3).
+grid of the windows in an image (the first pixel and the number of windows, as in ISCE2 and isce3),
+and layer_grid(...) the common grid of several layers (as in the isce3 offsets product).
 
 Options (e.g., workflow, derampMethod) are integer enums of pycuampcor.options
 (e.g., Workflow), set by the member, the integer value or the name (e.g., "one_pass").
@@ -101,7 +102,7 @@ def create(use_gpu=None, **params):
 
 
 def window_grid(height, width, window, search, skip, margin=0, start=(None, None),
-                end=(None, None), number=(None, None)):
+                end=(None, None), number=(None, None), gross=(0, 0)):
     """
     The grid of the reference windows in an image: the first pixel of the first window and the
     number of windows, down and across
@@ -110,8 +111,8 @@ def window_grid(height, width, window, search, skip, margin=0, start=(None, None
     window: the size of the reference windows, (windowSizeHeight, windowSizeWidth)
     search: the half search range, (halfSearchRangeDown, halfSearchRangeAcross)
     skip: the distance between neighboring windows, (skipSampleDown, skipSampleAcross)
-    margin: the pixels left at the edges of the image besides the search range, e.g., the largest
-        gross offset (default 0)
+    margin: the pixels left at the edges of the image besides the search range (default 0),
+        raised to the largest constant gross offset
     start: the first pixel of the first window, (down, across); None (default) for after the
         margin and the search range
     end: the pixel after the windows, (down, across); None (default) for before the search range
@@ -120,6 +121,9 @@ def window_grid(height, width, window, search, skip, margin=0, start=(None, None
         and end: (end - start - window) // skip, as in ISCE2 (cuDenseOffsets.py) and isce3
         (dense_offsets, offsets_product), which may leave room for one more window at the end
 
+    gross: the constant gross offset, (down, across) (default (0, 0)), raising the margin in both
+        directions to max(margin, |down|, |across|), as in ISCE2 and isce3
+
     Each of start, end and number may be None for one direction only, e.g., (100, None).
 
     Returns the parameters referenceStartPixelDownStatic, referenceStartPixelAcrossStatic,
@@ -127,6 +131,7 @@ def window_grid(height, width, window, search, skip, margin=0, start=(None, None
     ValueError if the number of windows is not positive (by default, with fewer than window + skip
     pixels between start and end)
     """
+    margin = max(margin, abs(gross[0]), abs(gross[1]))
     grid = {}
     for k, (direction, size) in enumerate((("Down", height), ("Across", width))):
         first = margin + search[k] if start[k] is None else start[k]
@@ -148,3 +153,36 @@ def window_grid(height, width, window, search, skip, margin=0, start=(None, None
         grid[f"referenceStartPixel{direction}Static"] = first
         grid[f"numberWindow{direction}"] = count
     return grid
+
+
+def layer_grid(height, width, windows, searches, skip, margin=0, start=(None, None),
+               end=(None, None), number=(None, None), gross=(0, 0)):
+    """
+    The common grid of several layers (e.g., window sizes) in an image, as in the isce3 offsets
+    product: the grid of window_grid for the smallest window and the smallest search range
+    (each direction), and each layer's windows centered on it
+
+    windows: the window size of each layer, [(windowSizeHeight, windowSizeWidth), ...]
+    searches: the half search range of each layer, [(halfSearchRangeDown, halfSearchRangeAcross),
+        ...]
+    the others: as for window_grid (start is the first pixel of the smallest windows)
+
+    The window of a layer of size w starts at start + min(w)//2 - w//2 (each direction): the
+    centers of the windows of all layers are on the grid of the smallest windows (to the pixel).
+
+    Returns the parameters referenceStartPixelDownStatic, referenceStartPixelAcrossStatic,
+    numberWindowDown and numberWindowAcross of each layer (a list of dicts)
+    """
+    if not windows or len(windows) != len(searches):
+        raise ValueError("layer_grid: give the window size and the search range of each layer "
+                         f"({len(windows)} windows, {len(searches)} search ranges)")
+    smallest = tuple(min(w[k] for w in windows) for k in (0, 1))
+    grid = window_grid(height, width, smallest, tuple(min(s[k] for s in searches) for k in (0, 1)),
+                       skip, margin=margin, start=start, end=end, number=number, gross=gross)
+    grids = []
+    for w in windows:
+        layer = dict(grid)
+        for k, direction in enumerate(("Down", "Across")):
+            layer[f"referenceStartPixel{direction}Static"] += smallest[k] // 2 - w[k] // 2
+        grids.append(layer)
+    return grids
