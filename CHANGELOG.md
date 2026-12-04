@@ -4,21 +4,6 @@
 
 ### New
 
-- `create` fills in the parameters not given, so that a caller (e.g., the isce3 workflows) only
-  gives the processing parameters: the sizes and pixel types of the images, read from them
-  (`pycuampcor.image_info(name, reader)`: HDF5 datasets, GDAL rasters, raw files with a *.vrt* or an
-  ENVI *.hdr*), and the grid of the windows (`window_grid`, after a `margin` raised to the largest
-  constant gross offset); `output_headers=True` writes the ENVI headers of the outputs
-  (`pycuampcor.write_headers(ampcor)`), for GDAL.
-- `pycuampcor.create_layers(layers, use_gpu=None, margin=0, output_headers=False, **common)`: the
-  objects of several layers (window sizes, search ranges) on their common grid,
-  `pycuampcor.layer_grid(...)`: the grid of the smallest window and search range, the windows of each
-  layer centered on it, as the layers of the isce3 offsets product; `pycuampcor.run_layers(objects)`
-  runs them together (`runAmpcorLayers`).
-- `window_grid(..., gross=(down, across))` raises the margin to the largest constant gross offset.
-- The option names of isce3: `algorithm="spatial"` (time domain) and
-  `derampMethod="complex_no_deramp"` (no deramping).
-
 - `pycuampcor.create(use_gpu=None, **params)`: an ampcor object of the CUDA or the CPU
   implementation, chosen at run time as the isce3 option `gpu_enabled`: `True` for the CUDA
   implementation (a `ValueError` if it is not built or the GPU `deviceID` is not available),
@@ -35,6 +20,20 @@
   constructors or `create()`.
 - `dense_offsets` and `geo_offsets` use the CPU implementation also when no GPU is available (they
   failed with a CUDA build on a machine without a GPU, unless given `--cpu`).
+- `create` also fills in the parameters not given, so that a caller (e.g., the isce3 workflows) only
+  gives the processing parameters: the sizes and pixel types of the images, read from them
+  (`pycuampcor.image_info(name, reader)`: HDF5 datasets, GDAL rasters, raw files with a *.vrt* or an
+  ENVI *.hdr*), and the grid of the windows (`window_grid`, after a `margin` raised to the largest
+  constant gross offset); `output_headers=True` writes the ENVI headers of the outputs
+  (`pycuampcor.write_headers(ampcor)`), for GDAL.
+- `pycuampcor.create_layers(layers, use_gpu=None, margin=0, output_headers=False, **common)`: the
+  objects of several layers (window sizes, search ranges) on their common grid,
+  `pycuampcor.layer_grid(...)`: the grid of the smallest window and search range, the windows of
+  each layer centered on it, as the layers of the isce3 offsets product;
+  `pycuampcor.run_layers(objects)` runs them together (`runAmpcorLayers`).
+- `window_grid(..., gross=(down, across))` raises the margin to the largest constant gross offset.
+- The option names of isce3: `algorithm="spatial"` (time domain) and
+  `derampMethod="complex_no_deramp"` (no deramping).
 
 ### Changes
 
@@ -54,9 +53,9 @@
 - The CUDA time-domain correlator and the normalizer of the correlation surfaces (windows up to
   1024 pixels wide) read up to a few rows past the end of the windows (the threads beyond the
   width of a window, and in the time-domain correlator the rows below a window when the height
-  of the correlation surface is not a multiple of 8, or 4 in double precision); the values were not used, but the reads could pass the end of the
-  allocation. The loads are now bounded to the windows (the results are unchanged). Reported with
-  a GPU simulator (lijun99/cuAmpcor#3).
+  of the correlation surface is not a multiple of 8, or 4 in double precision); the values were
+  not used, but the reads could pass the end of the allocation. The loads are now bounded to the
+  windows (the results are unchanged). Reported with a GPU simulator (lijun99/cuAmpcor#3).
 - One-pass workflow: when `zoomWindowSize` is not a multiple of 2 `rawDataOversamplingFactor`
   (e.g., odd, or 16 with a factor of 3), the margin added to the search range was too small for
   the correlation surface extracted around a peak at the edge of the search range, which then
@@ -66,8 +65,9 @@
   `rawDataOversamplingFactor` (e.g., 10 for 2), the correlation surface around the peak (2
   `halfZoomWindowSizeRaw` `rawDataOversamplingFactor` pixels, with `halfZoomWindowSizeRaw`
   rounded down, e.g., 8) was smaller than the oversampler (`zoomWindowSize`), which padded it with
-  zeros at its edges, moving the sub-pixel peak by one oversampling step in some windows. `zoomWindowSize` is now rounded down to a multiple of 2
-  `rawDataOversamplingFactor`, at least that, with a warning (unchanged for multiples, e.g., the
+  zeros at its edges, moving the sub-pixel peak by one oversampling step in some windows.
+  `zoomWindowSize` is now rounded down to a multiple of 2 `rawDataOversamplingFactor`, at least
+  that, with a warning (unchanged for multiples, e.g., the
   defaults, 16 and 2).
 - Two-pass workflow: a half search range of 0 (down or across) left the second pass no room
   around the first peak, within the windows loaded for the first pass; it is now an error (half
