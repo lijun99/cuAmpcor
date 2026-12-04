@@ -9,6 +9,7 @@
 #include "device.h"
 #include "cudaError.h"
 #include "float2.h"
+#include "indexing.h"
 
 // dependencies
 
@@ -114,11 +115,9 @@ __device__ void cuSincInterpolation_kernel_common(const int nImages,
     if(idxImage >=nImages || idxX >= i_int_size || idxY >= i_int_size) return;
     // determine the output pixel indices
     int outx = idxX + i_startX + centerShift.x*factor;
-    if (outx < 0) outx += outNX;
-    if (outx >= outNX) outx-=outNX;
+    outx = wrapIndex(outx, outNX);
     int outy = idxY + i_startY +  centerShift.y*factor;
-    if (outy < 0) outy += outNY;
-    if (outy >= outNY) outy-=outNY;
+    outy = wrapIndex(outy, outNY);
     // flattened to 1d
     int idxOut = idxImage*outNX*outNY + outx*outNY + outy;
 
@@ -149,16 +148,14 @@ __device__ void cuSincInterpolation_kernel_common(const int nImages,
 
         int inx = i_xout - i + i_intplength_/2;
 
-        if(inx < 0) inx+= inNX;
-        if(inx >= inNX) inx-= inNX;
+        inx = wrapIndex(inx, inNX);
 
         real_type r_xsinc_coef = r_filter_[i*i_decfactor_+i_xfrac];
 
         for(int j=0; j< i_intplength_; j++) {
             // find the corresponding pixel in input(unsampled) image
             int iny = i_yout - j + i_intplength_/2;
-            if(iny < 0) iny += inNY;
-            if(iny >= inNY) iny -= inNY;
+            iny = wrapIndex(iny, inNY);
 
             real_type r_ysinc_coef = r_filter_[j*i_decfactor_+i_yfrac];
             // multiply the factors from xy

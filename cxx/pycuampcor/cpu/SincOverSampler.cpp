@@ -7,6 +7,7 @@
 // my declaration
 #include "SincOverSampler.h"
 #include "float2.h"
+#include "indexing.h"
 
 #include <cstring>
 
@@ -86,8 +87,7 @@ static void sincInterpolation(const real_type *imageIn, const int inNX, const in
     for(int idxX = 0; idxX < i_int_size; idxX++) {
         // determine the output pixel indices
         int outx = idxX + i_startX + centerShift.x*factor;
-        if (outx < 0) outx += outNX;
-        if (outx >= outNX) outx-=outNX;
+        outx = wrapIndex(outx, outNX);
         // index in input grids
         real_type r_xout = static_cast<real_type>(outx)/i_covs_;
         // integer part
@@ -99,8 +99,7 @@ static void sincInterpolation(const real_type *imageIn, const int inNX, const in
 
         for(int idxY = 0; idxY < i_int_size; idxY++) {
             int outy = idxY + i_startY +  centerShift.y*factor;
-            if (outy < 0) outy += outNY;
-            if (outy >= outNY) outy-=outNY;
+            outy = wrapIndex(outy, outNY);
             real_type r_yout = static_cast<real_type>(outy)/i_covs_;
             int i_yout = int(r_yout);
             real_type r_yfrac = r_yout - i_yout;
@@ -114,16 +113,14 @@ static void sincInterpolation(const real_type *imageIn, const int inNX, const in
             for(int i=0; i < i_intplength_; i++) {
                 // find the corresponding pixel in input(unsampled) image
                 int inx = i_xout - i + i_intplength_/2;
-                if(inx < 0) inx+= inNX;
-                if(inx >= inNX) inx-= inNX;
+                inx = wrapIndex(inx, inNX);
 
                 real_type r_xsinc_coef = r_filter_[i*i_decfactor_+i_xfrac];
 
                 for(int j=0; j< i_intplength_; j++) {
                     // find the corresponding pixel in input(unsampled) image
                     int iny = i_yout - j + i_intplength_/2;
-                    if(iny < 0) iny += inNY;
-                    if(iny >= inNY) iny -= inNY;
+                    iny = wrapIndex(iny, inNY);
 
                     real_type r_ysinc_coef = r_filter_[j*i_decfactor_+i_yfrac];
                     // multiply the factors from xy

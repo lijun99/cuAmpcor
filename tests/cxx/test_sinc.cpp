@@ -5,6 +5,8 @@
 
 #include "test_util.h"
 
+#include <algorithm>
+
 namespace pycuampcor::PYCUAMPCOR_BACKEND::test {
 
 /// the tests of the sinc oversampler
@@ -74,6 +76,33 @@ TEST_F(SincTest, VaryingCenter)
     auto r = download(out);
     for (int k = 0; k < count; k++)
         check(r, k, shiftV[k], factor);
+}
+
+TEST_F(SincTest, SmallSurfaces)
+{
+    // surfaces smaller than the interpolation kernel (8 pixels) and than the interpolated window
+    // (+/- 2 pixels): the indices wrap around (periodically) as many times as needed, within each
+    // surface; a constant surface gives the constant (the kernel is normalized)
+    const int count = 3;
+    for (int m : {2, 3}) {
+        std::vector<real_type> v(m*m*count);
+        for (int k = 0; k < count; k++)
+            std::fill(v.begin() + k*m*m, v.begin() + (k + 1)*m*m, real_type(k + 1));
+        auto in = makeFrom(v, m, m, count);
+        auto out = make<real_type>(m*covs, m*covs, count);
+        OverSampler<OversamplingMethod::Sinc, real_type, device> sinc(covs, stream);
+        // the center shifted by one input pixel (to the edge of a search range of +/- 1)
+        for (int2 shift : {make_int2(1, 1), make_int2(-1, 1)}) {
+            sinc.execute(in, out, shift, covs);
+            const auto r = download(out);
+            for (int k = 0; k < count; k++)
+                for (int i = 0; i < m*covs*m*covs; i++) {
+                    const real_type value = r[k*m*covs*m*covs + i];
+                    if (value != 0)
+                        EXPECT_NEAR(value, k + 1, 1e-4) << "size " << m << ", surface " << k << ", pixel " << i;
+                }
+        }
+    }
 }
 
 } // namespace
