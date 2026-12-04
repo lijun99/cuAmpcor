@@ -30,7 +30,7 @@ from ._version import __version__
 from .options import (Algorithm, DataType, DerampAxis, DerampMethod, LogLevel,
                       OversamplingMethod, Workflow, _to_flag)
 from . import _cpu
-from ._cpu import PyCPUAmpcor, has_gdal, has_hdf5
+from ._cpu import PyCPUAmpcor, has_gdal, has_hdf5, image_info
 
 try:
     from . import _cuda

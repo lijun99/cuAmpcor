@@ -92,6 +92,45 @@ size_t Hdf5SlcImage::defaultMaxThreads()
 }
 
 /**
+ * The size and the type of a 2D dataset of an HDF5 file
+ */
+ImageInfo Hdf5SlcImage::info(const std::string& file, const std::string& dataset)
+{
+    std::lock_guard<std::mutex> lock(hdf5Mutex());
+    const std::string name = "HDF5 dataset " + dataset + " in " + file;
+    hid_t fid = H5I_INVALID_HID, did = H5I_INVALID_HID, space = H5I_INVALID_HID, type = H5I_INVALID_HID;
+    auto close = [&]() {
+        if (type >= 0) H5Tclose(type);
+        if (space >= 0) H5Sclose(space);
+        if (did >= 0) H5Dclose(did);
+        if (fid >= 0) H5Fclose(fid);
+    };
+    H5E_BEGIN_TRY {
+        fid = H5Fopen(file.c_str(), H5F_ACC_RDONLY, H5P_DEFAULT);
+        if (fid >= 0)
+            did = H5Dopen2(fid, dataset.c_str(), H5P_DEFAULT);
+    } H5E_END_TRY
+    if (fid < 0 || did < 0) {
+        close();
+        throw std::runtime_error(fid < 0 ? "Failed to open the HDF5 file " + file : "Failed to open the " + name);
+    }
+    space = H5Dget_space(did);
+    if (H5Sget_simple_extent_ndims(space) != 2) {
+        close();
+        throw std::runtime_error("The " + name + " is not two-dimensional");
+    }
+    hsize_t dims[2] = {0, 0};
+    H5Sget_simple_extent_dims(space, dims, nullptr);
+    type = H5Dget_type(did);
+    ImageInfo result;
+    result.height = dims[0];
+    result.width = dims[1];
+    result.pixelSize = isComplex64(type) ? 8 : (isFloat32(type) ? 4 : 0);
+    close();
+    return result;
+}
+
+/**
  * Open a 2D dataset of an HDF5 file: check its size and type, and decide whether to read its
  * chunks directly
  */

@@ -10,6 +10,13 @@
 
 namespace pycuampcor {
 
+/// the size and the pixel type of an image, as read from it (see SlcImage::info)
+struct ImageInfo {
+    size_t height = 0;      ///< the number of lines
+    size_t width = 0;       ///< the number of columns
+    size_t pixelSize = 0;   ///< the size of a pixel as loaded: 8 (complex64) or 4 (float32)
+};
+
 /// a source of image tiles, read to host memory (the chunk loaders of the cpu and cuda
 /// backends then use them in place or copy them to the device)
 class SlcImage {
@@ -40,6 +47,14 @@ public:
     static std::unique_ptr<SlcImage> open(const std::string& fn, const std::string& reader,
                                           size_t image_height, size_t image_width,
                                           size_t pixel_size, size_t buffer_size);
+
+    /// the size and the pixel type of an image, read from it: an HDF5 dataset (float32 or
+    /// complex64), a GDAL raster (float32 for a real band, complex64 for a complex band), or a raw
+    /// binary file described by GDAL metadata (its .vrt, or e.g. an ENVI .hdr; Float32 or
+    /// CFloat32, if built with GDAL)
+    /// @param fn,reader the image name and its reader, as for open
+    /// @throw std::runtime_error if the size cannot be read (e.g., a raw file without metadata)
+    static ImageInfo info(const std::string& fn, const std::string& reader);
 
     /// split an image name HDF5:<file>:<dataset> into the file and the dataset
     /// @return false if the name is not of an HDF5 dataset

@@ -98,6 +98,57 @@ bool SlcImage::isGdalName(const std::string& name)
 }
 
 /**
+ * The size and the pixel type of an image, read from it, with the reader chosen as by open
+ */
+ImageInfo SlcImage::info(const std::string& filepath, const std::string& reader)
+{
+    if (reader != "auto" && reader != "raw" && reader != "hdf5" && reader != "gdal")
+        throw std::invalid_argument("Unknown image reader " + reader + " for " + filepath
+            + "; expect auto, raw, hdf5 or gdal");
+    ImageInfo result;
+    std::string file, dataset;
+    if (reader == "hdf5" || (reader == "auto" && parseHdf5Name(filepath, file, dataset))) {
+        if (reader == "hdf5" && !parseHdf5Name(filepath, file, dataset))
+            parseHdf5Name("HDF5:" + filepath, file, dataset);
+#ifdef PYCUAMPCOR_WITH_HDF5
+        result = Hdf5SlcImage::info(file, dataset);
+        if (result.pixelSize == 0)
+            throw std::runtime_error("The HDF5 dataset " + dataset + " in " + file
+                + " is neither float32 nor complex64 (a compound of two float32)");
+        return result;
+#else
+        throw std::runtime_error("Cannot read " + filepath + ": pycuampcor is built without HDF5 support");
+#endif
+    }
+    if (reader == "gdal" || (reader == "auto" && isGdalName(filepath))) {
+#ifdef PYCUAMPCOR_WITH_GDAL
+        return GdalSlcImage::info(filepath);
+#else
+        throw std::runtime_error("Cannot read " + filepath + ": pycuampcor is built without GDAL support");
+#endif
+    }
+    // a raw file: its GDAL metadata (its .vrt, or the file itself, e.g., with an ENVI .hdr)
+#ifdef PYCUAMPCOR_WITH_GDAL
+    const std::string vrt = filepath + ".vrt";
+    const std::string meta = (::access(vrt.c_str(), R_OK) == 0) ? vrt : filepath;
+    try {
+        result = GdalSlcImage::info(meta, true);
+    }
+    catch (const std::runtime_error& e) {
+        throw std::runtime_error("No size for the raw image " + filepath + ": give its size, or "
+            "describe it with a .vrt or an ENVI .hdr (" + e.what() + ")");
+    }
+    if (result.pixelSize == 0)
+        throw std::runtime_error("The raw image " + filepath + " (described by " + meta
+            + ") is neither Float32 nor CFloat32; give the size and type, or read it with GDAL");
+    return result;
+#else
+    throw std::runtime_error("No size for the raw image " + filepath
+        + ": give its size (pycuampcor is built without GDAL to read its metadata)");
+#endif
+}
+
+/**
  * Open an image with the given reader: an HDF5 dataset (Hdf5SlcImage), a GDAL raster
  * (GdalSlcImage) or a raw binary file (MmapSlcImage)
  */

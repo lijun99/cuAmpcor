@@ -71,6 +71,32 @@ GdalSlcImage::GdalSlcImage(const std::string& fn, size_t image_height, size_t im
 }
 
 /**
+ * The size and the type of the first band of a raster
+ */
+ImageInfo GdalSlcImage::info(const std::string& fn, bool exact)
+{
+    registerGdal();
+    QuietGdalErrors quiet;
+    GDALDatasetH ds = GDALOpenEx(fn.c_str(), GDAL_OF_RASTER | GDAL_OF_READONLY, nullptr, nullptr, nullptr);
+    if (ds == nullptr)
+        throw std::runtime_error("Failed to open the raster " + fn + " with GDAL" + QuietGdalErrors::last());
+    ImageInfo result;
+    if (GDALGetRasterCount(ds) >= 1) {
+        result.height = GDALGetRasterYSize(ds);
+        result.width = GDALGetRasterXSize(ds);
+        const GDALDataType type = GDALGetRasterDataType(GDALGetRasterBand(ds, 1));
+        if (exact)
+            result.pixelSize = type == GDT_CFloat32 ? 8 : (type == GDT_Float32 ? 4 : 0);
+        else
+            result.pixelSize = GDALDataTypeIsComplex(type) ? 8 : 4;
+    }
+    GDALClose(ds);
+    if (result.height == 0)
+        throw std::runtime_error("The raster " + fn + " has no band");
+    return result;
+}
+
+/**
  * How the image is read: GDAL and the driver of the raster (e.g., "GDAL, GTiff")
  */
 std::string GdalSlcImage::description() const

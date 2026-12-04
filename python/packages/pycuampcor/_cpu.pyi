@@ -7,6 +7,16 @@ from .options import Algorithm, DataType, DerampAxis, DerampMethod, Oversampling
 has_gdal: bool
 has_hdf5: bool
 
+def image_info(name: Union[str, os.PathLike[str]], reader: str = "auto") -> Tuple[int, int, DataType]:
+    """The size and the pixel type of an image, read from it: (height, width, DataType).
+
+    An HDF5 dataset HDF5:<file>:<dataset> (float32 or complex64), a GDAL raster (FLOAT32 for
+    a real band, COMPLEX64 for a complex one), or a raw binary file described by GDAL
+    metadata (its .vrt, or, e.g., an ENVI .hdr; Float32 or CFloat32); the reader as
+    referenceImageReader ('auto' by the name, 'raw', 'hdf5' or 'gdal'). A RuntimeError if
+    the image cannot be read or has no metadata (a raw file without GDAL).
+    """
+
 class PyCPUAmpcor:
     """Amplitude cross-correlation (ampcor) of a reference and a secondary image
 

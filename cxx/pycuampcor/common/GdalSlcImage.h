@@ -25,6 +25,10 @@ public:
     /// close the raster
     ~GdalSlcImage() override;
 
+    /// the size and the type of the first band of a raster: 8 (complex64) for a complex band, 4
+    /// (float32) for a real one, or with exact, 8 for CFloat32, 4 for Float32 and 0 for the others
+    static ImageInfo info(const std::string& fn, bool exact = false);
+
     /// load a tile of h_tile x w_tile pixels starting at (h_offset, w_offset) to host memory,
     /// row major with a pitch of w_tile pixels
     void loadToHost(void* host, size_t h_offset, size_t w_offset,

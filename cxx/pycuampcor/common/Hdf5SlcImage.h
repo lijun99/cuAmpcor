@@ -29,6 +29,10 @@ public:
                  size_t image_height, size_t image_width, size_t pixel_size, size_t buffer_size,
                  size_t max_threads = defaultMaxThreads());
 
+    /// the size and the type of a 2D dataset of an HDF5 file: 8 (complex64), 4 (float32), or 0
+    /// for the other types
+    static ImageInfo info(const std::string& file, const std::string& dataset);
+
     /// the default number of threads to decode chunks: PYCUAMPCOR_HDF5_THREADS if set, or 8
     static size_t defaultMaxThreads();
     /// close the dataset and the file

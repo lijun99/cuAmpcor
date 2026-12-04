@@ -231,6 +231,19 @@ PYBIND11_MODULE(PYCUAMPCOR_MODULE, m)
     m.attr("has_hdf5") = SlcImage::hasHdf5();
     // whether rasters (GeoTIFF, VRT, ...) can be read with GDAL
     m.attr("has_gdal") = SlcImage::hasGdal();
+    // the size and the pixel type of an image, read from it
+    m.def("image_info", [](pybind11::object name, const std::string &reader) {
+            const ImageInfo info = SlcImage::info(toParam<std::string>(name), reader);
+            return pybind11::make_tuple(info.height, info.width,
+                options().attr("DataType")(info.pixelSize == 8 ? 2 : 1));
+        },
+        "The size and the pixel type of an image, read from it: (height, width, DataType).\n\n"
+        "An HDF5 dataset HDF5:<file>:<dataset> (float32 or complex64), a GDAL raster (FLOAT32 for\n"
+        "a real band, COMPLEX64 for a complex one), or a raw binary file described by GDAL\n"
+        "metadata (its .vrt, or, e.g., an ENVI .hdr; Float32 or CFloat32); the reader as\n"
+        "referenceImageReader ('auto' by the name, 'raw', 'hdf5' or 'gdal'). A RuntimeError if\n"
+        "the image cannot be read or has no metadata (a raw file without GDAL).",
+        pybind11::arg("name"), pybind11::arg("reader") = "auto");
 
     // the level of the messages (pycuampcor.set_log_level sets it for both backends)
     m.def("_set_log_level", [](int level) { setLogLevel(static_cast<LogLevel>(level)); },

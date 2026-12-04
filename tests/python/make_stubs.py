@@ -133,10 +133,17 @@ def class_stub(cls):
     return out
 
 
+def functions_stub(module):
+    """The stubs of the functions of the extension module"""
+    return ('\ndef image_info(name: Union[str, os.PathLike[str]], reader: str = "auto")'
+            ' -> Tuple[int, int, DataType]:\n' + docstring(function_doc(module.image_info), "    "))
+
+
 def module_stub(cls):
     """The stub of the extension module of the class cls (with the device info for CUDA)"""
     cuda = hasattr(cls, "device_list")
-    return HEADER + (DEVICE_INFO if cuda else "") + class_stub(cls)
+    module = sys.modules[cls.__module__]
+    return HEADER + functions_stub(module) + (DEVICE_INFO if cuda else "") + class_stub(cls)
 
 
 def stubs():
