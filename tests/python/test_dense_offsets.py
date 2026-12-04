@@ -75,6 +75,26 @@ def test_gdal_metadata(impl, images, tmp_path):
         np.testing.assert_array_equal(ds.ReadAsArray().transpose(1, 2, 0), offsets)
 
 
+def test_gdal_metadata_layout(images, tmp_path):
+    """A .vrt describing another layout than the raw image (big-endian) is an error"""
+    gdal = pytest.importorskip("osgeo.gdal")
+    gdal.UseExceptions()
+    for fname in images:
+        with open(fname + ".vrt", "w") as f:
+            f.write(f'<VRTDataset rasterXSize="{N}" rasterYSize="{N}">\n'
+                    '  <VRTRasterBand dataType="CFloat32" band="1" subClass="VRTRawRasterBand">\n'
+                    f'    <SourceFilename relativeToVRT="1">{os.path.basename(fname)}</SourceFilename>\n'
+                    f'    <ImageOffset>0</ImageOffset><PixelOffset>8</PixelOffset><LineOffset>{8 * N}</LineOffset>\n'
+                    '    <ByteOrder>MSB</ByteOrder>\n'
+                    '  </VRTRasterBand>\n</VRTDataset>\n')
+    try:
+        with pytest.raises(RuntimeError, match="not the raw image described by"):
+            run("cpu", images, tmp_path / "offset")
+    finally:
+        for fname in images:
+            os.remove(fname + ".vrt")
+
+
 def test_varying_gross_offsets(impl, images, tmp_path):
     """Varying gross offsets from a file (int32 pairs) of zeros give the results of no gross offset"""
     size = ["--length", str(N), "--width", str(N)]

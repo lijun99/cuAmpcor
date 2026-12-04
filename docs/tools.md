@@ -28,8 +28,9 @@ The images are
 * raw binary files (one band of complex64 or float32 pixels, e.g., the SLCs of the ISCE2 stack
   processors). Their size and pixel type are read from their ISCE *.xml* if
   [ISCE2](https://github.com/isce-framework/isce2) is installed, or else with GDAL (from the *.vrt* next
-  to the image, or the image itself), or given with `--length`, `--width` and `--data-type`
-  (`complex64` or `float32`);
+  to the image, or the image itself; it must describe the raw layout, native byte order and no offsets,
+  or else give the *.vrt* as the image, read with GDAL), or given with `--length`, `--width` and
+  `--data-type` (`complex64` or `float32`);
 * 2D datasets in HDF5 files, if pycuampcor is built with HDF5, named `HDF5:<file>:<dataset>`, e.g.,
   `HDF5:rslc.h5:/science/LSAR/RSLC/swaths/frequencyA/HH` for a NISAR RSLC (or `<file>:<dataset>` with
   `--reader hdf5`). Their size and type are read with h5py (or GDAL);
