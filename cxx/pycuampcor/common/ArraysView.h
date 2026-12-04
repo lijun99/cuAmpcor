@@ -18,10 +18,30 @@
 
 #include "hostDevice.h"
 
+#include <climits>
 #include <cstddef>
+#include <stdexcept>
+#include <string>
 #include <type_traits>
 
 namespace pycuampcor {
+
+/**
+ * Check the extents of count arrays of height x width before allocating them: not negative, and
+ * at most INT_MAX elements in all, as the elements are indexed with int (in the views and the
+ * kernels)
+ * @throw std::length_error otherwise
+ */
+inline void checkArraysExtents(int height, int width, int count)
+{
+    if (height < 0 || width < 0 || count < 0)
+        throw std::length_error("Negative extents of arrays: " + std::to_string(count) + " x "
+            + std::to_string(height) + " x " + std::to_string(width));
+    if (std::size_t(count)*std::size_t(height)*std::size_t(width) > std::size_t(INT_MAX))
+        throw std::length_error("Arrays of " + std::to_string(count) + " x " + std::to_string(height)
+            + " x " + std::to_string(width) + " elements exceed 2^31-1 elements; use fewer windows "
+            "in a chunk (numberWindowDownInChunk, numberWindowAcrossInChunk)");
+}
 
 /// a view of count 2D arrays of height x width of T (const T for read-only views), row-major,
 /// contiguous

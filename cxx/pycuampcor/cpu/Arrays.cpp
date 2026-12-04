@@ -36,6 +36,7 @@ static void * alignedAlloc(size_t bytes)
 template <typename T>
 Arrays<T>::Arrays(int height, int width, int count)
 {
+    checkArraysExtents(height, width, count);
     T *ptr = static_cast<T *>(alignedAlloc(
         std::size_t(count)*std::size_t(height)*std::size_t(width)*sizeof(T)));
     data = view_type(ptr, height, width, count);

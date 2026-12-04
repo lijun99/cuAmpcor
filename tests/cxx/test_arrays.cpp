@@ -23,6 +23,16 @@ TEST_F(ArraysTest, Sizes)
     EXPECT_TRUE(array_type<real_type>().empty());
 }
 
+TEST_F(ArraysTest, TooLarge)
+{
+    // more than 2^31-1 elements (indexed with int), or negative extents: not allocated
+    EXPECT_THROW(array_type<real_type>(1 << 16, 1 << 15, 1), std::length_error);
+    EXPECT_THROW(array_type<real_type>(1 << 10, 1 << 10, 1 << 11), std::length_error);
+    EXPECT_THROW(array_type<real_type>(-1, 4, 1), std::length_error);
+    EXPECT_NO_THROW(checkArraysExtents(1 << 15, 1 << 15, 1));
+    EXPECT_NO_THROW(checkArraysExtents(0, 4, 1));
+}
+
 TEST_F(ArraysTest, Move)
 {
     array_type<real_type> a(3, 4, 2);

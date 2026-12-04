@@ -19,6 +19,7 @@ namespace pycuampcor::cuda {
 template <typename T>
 cuArrays<T>::cuArrays(int height, int width, int count)
 {
+    checkArraysExtents(height, width, count);
     T *ptr = nullptr;
     checkCudaErrors(cudaMalloc(reinterpret_cast<void **>(&ptr),
         std::size_t(count)*std::size_t(height)*std::size_t(width)*sizeof(T)));
