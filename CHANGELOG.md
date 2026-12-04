@@ -4,6 +4,21 @@
 
 ### New
 
+- `create` fills in the parameters not given, so that a caller (e.g., the isce3 workflows) only
+  gives the processing parameters: the sizes and pixel types of the images, read from them
+  (`pycuampcor.image_info(name, reader)`: HDF5 datasets, GDAL rasters, raw files with a *.vrt* or an
+  ENVI *.hdr*), and the grid of the windows (`window_grid`, after a `margin` raised to the largest
+  constant gross offset); `output_headers=True` writes the ENVI headers of the outputs
+  (`pycuampcor.write_headers(ampcor)`), for GDAL.
+- `pycuampcor.create_layers(layers, use_gpu=None, margin=0, output_headers=False, **common)`: the
+  objects of several layers (window sizes, search ranges) on their common grid,
+  `pycuampcor.layer_grid(...)`: the grid of the smallest window and search range, the windows of each
+  layer centered on it, as the layers of the isce3 offsets product; `pycuampcor.run_layers(objects)`
+  runs them together (`runAmpcorLayers`).
+- `window_grid(..., gross=(down, across))` raises the margin to the largest constant gross offset.
+- The option names of isce3: `algorithm="spatial"` (time domain) and
+  `derampMethod="complex_no_deramp"` (no deramping).
+
 - `pycuampcor.create(use_gpu=None, **params)`: an ampcor object of the CUDA or the CPU
   implementation, chosen at run time as the isce3 option `gpu_enabled`: `True` for the CUDA
   implementation (a `ValueError` if it is not built or the GPU `deviceID` is not available),

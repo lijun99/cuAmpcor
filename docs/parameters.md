@@ -48,6 +48,47 @@ device_id=0)` tells whether the CUDA implementation can run on a GPU.
 ampcor = pycuampcor.create(use_gpu=None, deviceID=0, nThreads=8, referenceImageName=..., ...)
 ```
 
+`create` also fills in the parameters not given:
+
+* the sizes (and pixel types) of the images named, read from them with `pycuampcor.image_info(name,
+  reader="auto")`, which returns `(height, width, DataType)`: HDF5 datasets, GDAL rasters, or raw files
+  described by GDAL metadata (a *.vrt* next to the file, or an ENVI *.hdr*); the size of a raw file
+  without metadata must be given;
+* the grid of the windows (the start pixels and the numbers of windows), each not given, with
+  `pycuampcor.window_grid` (see [The window grid](#the-window-grid-and-the-gross-offsets)), after
+  `margin=0` pixels raised to the largest constant gross offset;
+
+and writes the ENVI headers (*<output>.hdr*) of the outputs with `output_headers=True`, so that GDAL
+reads them (`pycuampcor.write_headers(ampcor)` writes them for any object):
+
+```python
+ampcor = pycuampcor.create(referenceImageName="HDF5:ref.h5:/science/LSAR/RSLC/swaths/frequencyA/HH",
+                           secondaryImageName="sec.slc",  # with sec.slc.vrt or sec.hdr
+                           windowSizeHeight=64, windowSizeWidth=64, halfSearchRangeDown=20,
+                           halfSearchRangeAcross=20, skipSampleDown=32, skipSampleAcross=32,
+                           margin=50, grossOffsetDown=-3, grossOffsetAcross=8,
+                           offsetImageName="dense_offsets", ..., output_headers=True)
+ampcor.runAmpcor()
+```
+
+Several layers (e.g., window sizes and search ranges) on the same images and grid are created with
+`pycuampcor.create_layers(layers, use_gpu=None, margin=0, output_headers=False, **common)`, the list
+`layers` of the parameters of each layer (e.g., the window sizes, the search ranges, the outputs) and
+the common parameters as for `create` (the images, the skips, the gross offsets, ...); the grid is
+`pycuampcor.layer_grid`: that of the smallest window and search range, with the windows of each layer
+centered on it, as the layers of the isce3 offsets product. `pycuampcor.run_layers(objects)` runs them
+together, loading each chunk of the images once:
+
+```python
+layers = pycuampcor.create_layers(
+    [dict(windowSizeHeight=64, windowSizeWidth=64, halfSearchRangeDown=20, halfSearchRangeAcross=20,
+          offsetImageName="layer1/dense_offsets", ...),
+     dict(windowSizeHeight=128, windowSizeWidth=128, halfSearchRangeDown=40, halfSearchRangeAcross=40,
+          offsetImageName="layer2/dense_offsets", ...)],
+    referenceImageName=..., secondaryImageName=..., skipSampleDown=32, skipSampleAcross=32, margin=50)
+pycuampcor.run_layers(layers)
+```
+
 Unknown parameter names, and values of a wrong type, raise a `TypeError`; invalid values raise a
 `ValueError`. File names may be strings or path-like objects (e.g., `pathlib.Path`). The options
 (e.g., `workflow`, `derampMethod`) are integer enums of `pycuampcor.options`, set by the member, the
@@ -104,9 +145,9 @@ numberWindowAcross, row major; float32 (float64 if built with `PYCUAMPCOR_DOUBLE
 | Parameter | Default | Notes |
 |:---|:---|:---|
 | workflow | `two_pass` | `two_pass` (0) or `one_pass` (1); see [the algorithm](algorithm.md) |
-| algorithm | `frequency` | the cross-correlation of the amplitudes, `frequency` (0, FFT) or `time` (1); or `coherence` (2, experimental), of the complex windows |
+| algorithm | `frequency` | the cross-correlation of the amplitudes, `frequency` (0, FFT) or `time` (1, also `spatial` as in isce3); or `coherence` (2, experimental), of the complex windows |
 | rawDataOversamplingFactor | 2 | the antialiasing oversampling of the windows (2 for SLCs) |
-| derampMethod | `magnitude` | before the oversampling: `magnitude` (0, take the amplitudes, e.g., for TOPS), `complex` (1, remove a linear phase ramp) or `none` (2) |
+| derampMethod | `magnitude` | before the oversampling: `magnitude` (0, take the amplitudes, e.g., for TOPS), `complex` (1, remove a linear phase ramp) or `none` (2, also `complex_no_deramp` as in isce3) |
 | derampAxis | `both` | the axes of the ramp: `down` (0), `across` (1) or `both` (2) |
 | corrSurfaceZoomInWindow | 16 | the size of the correlation surface (at the oversampled spacing) around the peak to oversample; 16 as in ROI_PAC; in the two-pass workflow, a multiple of 2 rawDataOversamplingFactor (rounded down, with a warning) |
 | corrSurfaceOverSamplingFactor | 16 | the oversampling factor of the correlation surface |
@@ -193,7 +234,15 @@ numberWindowDown = (referenceImageHeight - 2*margin - 2*halfSearchRangeDown - wi
 ```
 
 The first pixel (`start`), the pixel after the windows (`end`) or the number of windows (`number`) may
-be given instead, per direction. With a gross offset, make the margin at least the gross offset.
+be given instead, per direction; the windows are then counted from the first pixel given. With a
+constant gross offset, `gross=(down, across)` raises the margin to max(margin, |down|, |across|), as
+in ISCE2 and isce3.
+
+`pycuampcor.layer_grid(height, width, windows, searches, skip, margin=0, ...)` computes the common
+grid of several layers (a list of the grids of the layers): the grid of `window_grid` for the
+smallest window and the smallest search range (each direction), the window of size w of each layer
+starting at start + min(w)//2 - w//2, so that the centers of the windows of all layers are on the grid
+of the smallest windows.
 
 After `setupParams()`, set the gross offsets (in pixels):
 

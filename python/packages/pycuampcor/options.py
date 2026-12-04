@@ -39,6 +39,7 @@ class Algorithm(_Option):
     TIME = 1       #: of the amplitudes, in the time (spatial) domain
     COHERENCE = 2  #: of the complex windows (the coherence; experimental; complex images, two-pass workflow)
     FREQ = 0
+    SPATIAL = 1  # the isce3 name (cross_correlation_domain)
 
 
 class Workflow(_Option):
@@ -55,6 +56,7 @@ class DerampMethod(_Option):
     MAG = 0
     LINEAR = 1
     SKIP = 2
+    COMPLEX_NO_DERAMP = 2  # the isce3 name (deramping_method)
 
 
 class DerampAxis(_Option):

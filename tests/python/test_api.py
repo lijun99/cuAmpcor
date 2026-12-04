@@ -476,6 +476,16 @@ def test_options(impl):
     # in the constructor
     cls = type(ampcor)
     assert cls(workflow="one_pass", derampAxis="azimuth").workflow is pycuampcor.Workflow.ONE_PASS
+    # the values of the isce3 options (runconfig), as they are
+    isce3 = dict(algorithm=("frequency", "spatial"), workflow=("two_pass", "one_pass"),
+                 derampMethod=("magnitude", "complex", "complex_no_deramp"),
+                 derampAxis=("range", "azimuth", "both"), corrSurfaceOverSamplingMethod=("sinc", "fft"))
+    expected = dict(algorithm=(0, 1), workflow=(0, 1), derampMethod=(0, 1, 2), derampAxis=(1, 0, 2),
+                    corrSurfaceOverSamplingMethod=(1, 0))
+    for name, values in isce3.items():
+        for value, integer in zip(values, expected[name]):
+            setattr(ampcor, name, value)
+            assert getattr(ampcor, name) == integer, (name, value)
     # invalid options
     with pytest.raises(ValueError, match="derampMethod.*'magnitude'"):
         ampcor.derampMethod = "deramp"
