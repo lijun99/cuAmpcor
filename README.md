@@ -131,7 +131,7 @@ The tools run on the GPU, or on the CPU with `--cpu` (or if the package is built
 If you use PyCuAmpcor in your work, please cite it:
 
 > Zhu, L., Zhong, M., & Simons, M. (2022). *PyCuAmpcor - Amplitude Cross-Correlation with GPU*
-> (Version 1.0) [Software]. Zenodo. https://doi.org/10.5281/zenodo.6614209
+> [Software]. Zenodo. https://doi.org/10.5281/zenodo.6614209
 
 ```bibtex
 @software{zhu_pycuampcor_2022,
@@ -139,7 +139,6 @@ If you use PyCuAmpcor in your work, please cite it:
   title     = {{PyCuAmpcor - Amplitude Cross-Correlation with GPU}},
   year      = {2022},
   publisher = {Zenodo},
-  version   = {1.0},
   doi       = {10.5281/zenodo.6614209},
   url       = {https://doi.org/10.5281/zenodo.6614209}
 }
