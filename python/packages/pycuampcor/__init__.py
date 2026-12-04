@@ -10,7 +10,9 @@ PyCPUAmpcor(windowSizeHeight=64, ..., grossOffsetDown=0, grossOffsetAcross=0),
 which sets the object up to run. create(use_gpu=None, **params) chooses the implementation:
 the CUDA one if available (or use_gpu=True), else the CPU one. window_grid(...) computes the
 grid of the windows in an image (the first pixel and the number of windows, as in ISCE2 and isce3),
-and layer_grid(...) the common grid of several layers (as in the isce3 offsets product).
+and layer_grid(...) the common grid of several layers (as in the isce3 offsets product);
+create_layers(...) creates the objects of several layers on their common grid, and
+run_layers(...) runs them together, loading each chunk of the images once.
 
 Options (e.g., workflow, derampMethod) are integer enums of pycuampcor.options
 (e.g., Workflow), set by the member, the integer value or the name (e.g., "one_pass").
@@ -181,6 +183,76 @@ def create(use_gpu=None, margin=0, output_headers=False, **params):
     if output_headers:
         write_headers(ampcor)
     return ampcor
+
+
+# the parameters of the grid of the windows, common to the layers
+GRID_PARAMETERS = ("referenceStartPixelDownStatic", "referenceStartPixelAcrossStatic",
+                   "numberWindowDown", "numberWindowAcross", "skipSampleDown", "skipSampleAcross")
+
+
+def create_layers(layers, use_gpu=None, margin=0, output_headers=False, **common):
+    """
+    Create the ampcor objects of several layers (e.g., window sizes and search ranges) sharing the
+    images and the grid of the windows, set up to run together (run_layers), as the layers of the
+    isce3 offsets product
+
+    layers: the parameters of each layer (a list of dicts, named as the properties), e.g., the
+        window sizes, the search ranges and the output files; not those of the grid (the start
+        pixels, the numbers of windows and the skips)
+    use_gpu, margin, output_headers: as for create
+    common: the parameters of all layers (as for create), e.g., the images, the skips, the gross
+        offsets
+
+    The missing image sizes and types are read from the images, and the missing parameters of
+    the grid are computed by layer_grid: the grid of the smallest window and search range, after
+    the margin (raised to the largest constant gross offset), the windows of each layer centered
+    on it.
+
+    Returns the PyCuAmpcor or PyCPUAmpcor objects (a list)
+    """
+    if not layers:
+        raise ValueError("create_layers: no layer")
+    for k, layer in enumerate(layers):
+        shared = [key for key in GRID_PARAMETERS if key in layer]
+        if shared:
+            raise ValueError(f"create_layers: layer {k} sets {', '.join(shared)}, common to all "
+                             "layers (give it with the common parameters)")
+    cls = _ampcor_class(use_gpu, operator.index(common.get("deviceID", 0)))
+    common = _image_parameters(cls, common)
+    defaults = cls()
+    value = lambda params, key: params.get(key, getattr(defaults, key))
+    params = [dict(common, **layer) for layer in layers]
+    grid_keys = GRID_PARAMETERS[:4]
+    if all(key in common for key in grid_keys):
+        grids = [{}] * len(params)
+    else:
+        gross = [_constant(common.get(key, 0)) for key in ("grossOffsetDown", "grossOffsetAcross")]
+        grids = layer_grid(
+            value(common, "referenceImageHeight"), value(common, "referenceImageWidth"),
+            [(value(p, "windowSizeHeight"), value(p, "windowSizeWidth")) for p in params],
+            [(value(p, "halfSearchRangeDown"), value(p, "halfSearchRangeAcross")) for p in params],
+            (value(common, "skipSampleDown"), value(common, "skipSampleAcross")), margin=margin,
+            start=tuple(common.get(key) for key in grid_keys[:2]),
+            number=tuple(common.get(key) for key in grid_keys[2:]),
+            gross=tuple(g or 0 for g in gross))
+    objects = [cls(**dict(p, **grid)) for p, grid in zip(params, grids)]
+    if output_headers:
+        for ampcor in objects:
+            write_headers(ampcor)
+    return objects
+
+
+def run_layers(objects):
+    """
+    Run the ampcor objects of several layers together (e.g., from create_layers), loading each
+    chunk of the images once for all layers, and write their outputs
+    """
+    if not objects:
+        raise ValueError("run_layers: no layer")
+    cls = type(objects[0])
+    if any(type(ampcor) is not cls for ampcor in objects):
+        raise ValueError("run_layers: the layers must be of the same implementation")
+    cls.runAmpcorLayers(list(objects))
 
 
 # the outputs: the parameter of the file name, and the names of the bands

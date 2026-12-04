@@ -5,7 +5,9 @@ Several layers (e.g., window sizes) run together with runAmpcorLayers, sharing t
 import numpy as np
 import pytest
 
-from conftest import configure_ampcor, make_images, read_outputs, run_ampcor
+import pycuampcor
+from conftest import (OUTPUT_PARAMS, ampcor_params, configure_ampcor, make_images, read_outputs,
+                      run_ampcor)
 
 N = 512
 SHAPE = (N, N)
@@ -86,3 +88,45 @@ def test_layers_errors(impl, images, tmp_path):
     b = configure_ampcor(impl, images, SHAPE, tmp_path / "same", **layer_kwargs(LAYERS[1]))[0]
     with pytest.raises(ValueError, match="used more than once"):
         cls.runAmpcorLayers([a, b])
+
+
+def test_create_layers(impl, images, tmp_path):
+    """create_layers: the layers on their common grid (layer_grid, as the isce3 offsets product),
+    run together by run_layers, give the results of the layers configured one by one"""
+    grid_keys = ("referenceStartPixelDownStatic", "referenceStartPixelAcrossStatic",
+                 "numberWindowDown", "numberWindowAcross")
+    # the common parameters: the test parameters without the grid, the layer and the outputs
+    exclude = set(grid_keys) | set(LAYERS[0]) | set(OUTPUT_PARAMS.values())
+    common = {k: v for k, v in ampcor_params(images, SHAPE, tmp_path).items() if k not in exclude}
+    common.update(skipSampleDown=SKIP, skipSampleAcross=SKIP)
+    # the outputs of each layer
+    outputs = []
+    for n in range(len(LAYERS)):
+        (tmp_path / f"layer{n}").mkdir()
+        outputs.append({key: str(tmp_path / f"layer{n}" / name) for name, key in OUTPUT_PARAMS.items()})
+    margin = 5
+    layers = pycuampcor.create_layers([dict(layer, **out) for layer, out in zip(LAYERS, outputs)],
+                                      use_gpu=impl == "gpu", margin=margin, grossOffsetDown=2,
+                                      grossOffsetAcross=-1, **common)
+    expected_grids = pycuampcor.layer_grid(
+        N, N, [(l["windowSizeHeight"], l["windowSizeWidth"]) for l in LAYERS],
+        [(l["halfSearchRangeDown"], l["halfSearchRangeAcross"]) for l in LAYERS], (SKIP, SKIP),
+        margin=margin, gross=(2, -1))
+    assert [{k: getattr(a, k) for k in grid_keys} for a in layers] == expected_grids
+    pycuampcor.run_layers(layers)
+
+    for k, (layer, grid) in enumerate(zip(LAYERS, expected_grids)):
+        n = (grid["numberWindowDown"], grid["numberWindowAcross"])
+        expected = run_ampcor(impl, images, SHAPE, tmp_path / f"separate{k}", n_windows=n,
+                              start=(grid["referenceStartPixelDownStatic"],
+                                     grid["referenceStartPixelAcrossStatic"]),
+                              gross_offset=(2, -1), skipSampleDown=SKIP, skipSampleAcross=SKIP,
+                              **layer)
+        out = read_outputs(tmp_path / f"layer{k}", n, layers[k].isDoublePrecision())
+        for name in expected:
+            np.testing.assert_array_equal(out[name], expected[name], err_msg=f"layer {k} {name}")
+
+    with pytest.raises(ValueError, match="common to all layers"):
+        pycuampcor.create_layers([dict(LAYERS[0], skipSampleDown=16)], use_gpu=False, **common)
+    with pytest.raises(ValueError, match="same implementation"):
+        pycuampcor.run_layers([pycuampcor.PyCPUAmpcor(), object()])
