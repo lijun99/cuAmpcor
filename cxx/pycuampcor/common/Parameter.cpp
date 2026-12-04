@@ -149,8 +149,13 @@ void Parameter::_setupParameters_OnePass()
 
     // serve as extra margin for search range, rounded up so that the surface extracted around
     // a peak at the edge of the search range (corrZoomInSize, centered) stays within the surface
-    corrZoomWindowSize = zoomWindowSize;
-    halfZoomWindowSizeRaw = divUp(zoomWindowSize, 2*rawDataOversamplingFactor);
+    // the zoom window holds the sub-pixel peak search, one raw pixel each way around the peak:
+    // at least 2*rawDataOversamplingFactor
+    corrZoomWindowSize = std::max(zoomWindowSize, 2*rawDataOversamplingFactor);
+    if (corrZoomWindowSize != zoomWindowSize)
+        logWarning("zoomWindowSize ", zoomWindowSize, " is smaller than 2*rawDataOversamplingFactor; "
+            "the one-pass workflow uses ", corrZoomWindowSize);
+    halfZoomWindowSizeRaw = divUp(corrZoomWindowSize, 2*rawDataOversamplingFactor);
 
     // add extra search range to ensure enough area to oversample correlation surface
     // (kept apart from the input search range, so that the setup can be repeated)
@@ -183,12 +188,12 @@ void Parameter::_setupParameters_OnePass()
     corrWindowSize = Index2{searchWindowSizeHeight - windowSizeHeight + 1,
                                searchWindowSizeWidth - windowSizeWidth +1};
     // check zoom in window size, if larger, issue a warning
-    if(zoomWindowSize >= corrWindowSize.x || zoomWindowSize >= corrWindowSize.y)
-        logWarning("zoomWindowSize ", zoomWindowSize, " is bigger than the original correlation surface size (",
+    if(corrZoomWindowSize >= corrWindowSize.x || corrZoomWindowSize >= corrWindowSize.y)
+        logWarning("zoomWindowSize ", corrZoomWindowSize, " is bigger than the original correlation surface size (",
             corrWindowSize.x, ", ", corrWindowSize.y, ")");
     // use the smaller values
-    corrZoomInSize = Index2{std::min(zoomWindowSize+1, corrWindowSize.x),
-                               std::min(zoomWindowSize+1, corrWindowSize.y)};
+    corrZoomInSize = Index2{std::min(corrZoomWindowSize+1, corrWindowSize.x),
+                               std::min(corrZoomWindowSize+1, corrWindowSize.y)};
 
     // oversampled correlation surface size
     corrZoomInOversampledSize = Index2{corrZoomInSize.x * corrSurfaceOverSamplingFactor,

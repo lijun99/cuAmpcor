@@ -7,6 +7,8 @@
 
 #include <algorithm>
 #include <stdexcept>
+#include <tuple>
+#include <utility>
 
 namespace pycuampcor::PYCUAMPCOR_BACKEND::test {
 
@@ -118,6 +120,33 @@ TEST(ParameterTest, OnePassSizes)
     EXPECT_EQ(p.corrZoomInOversampledSearchRange.x, 2*totalOS);
     EXPECT_EQ(p.referenceLoadingOffsetDown, -(20 + halfZoom));
     EXPECT_EQ(p.referenceLoadingOffsetAcross, -(10 + halfZoom));
+}
+
+TEST(ParameterTest, OnePassZoomWindowAtLeastOversampling)
+{
+    // the sub-pixel peak search (one raw pixel each way around the center of the zoom-in surface)
+    // stays within the oversampled zoom-in surface: the zoom window is at least
+    // 2*rawDataOversamplingFactor
+    Parameter p;
+    setWindows(p);
+    p.workflow = Workflow::OnePass;
+    for (const int factor : {1, 2, 3, 4}) {
+        for (int zoom = 0; zoom <= 10; zoom++) {
+            p.rawDataOversamplingFactor = factor;
+            p.zoomWindowSize = zoom;
+            setupParameters(p);
+            EXPECT_EQ(p.corrZoomWindowSize, std::max(zoom, 2*factor));
+            for (const auto &[start, range, size] : {
+                    std::tuple{p.corrZoomInOversampledSearchStart.x, p.corrZoomInOversampledSearchRange.x,
+                               p.corrZoomInOversampledSize.x},
+                    std::tuple{p.corrZoomInOversampledSearchStart.y, p.corrZoomInOversampledSearchRange.y,
+                               p.corrZoomInOversampledSize.y}}) {
+                EXPECT_GE(start, 0) << "zoom " << zoom << ", factor " << factor;
+                EXPECT_LE(start + range, size) << "zoom " << zoom << ", factor " << factor;
+            }
+            EXPECT_EQ(p.zoomWindowSize, zoom);
+        }
+    }
 }
 
 TEST(ParameterTest, SetupChecks)
